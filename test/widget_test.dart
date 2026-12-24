@@ -16,6 +16,17 @@ void main() {
     expect(UpdateService.isNewerVersion('1.2.3', '1.2.3'), isFalse);
   });
 
+  test('stable GitHub releases are ordered by semantic version', () {
+    final ordered = UpdateService.orderStableReleases([
+      {'tag_name': 'v1.0.0', 'draft': false, 'prerelease': false},
+      {'tag_name': 'v1.0.1', 'draft': false, 'prerelease': false},
+      {'tag_name': 'v2.0.0-rc.1', 'draft': false, 'prerelease': true},
+    ]);
+
+    expect(ordered.first['tag_name'], 'v1.0.1');
+    expect(ordered, hasLength(2));
+  });
+
   test('download progress formats sizes and clamps the progress fraction', () {
     const progress = DownloadProgress(
       receivedBytes: 1536,

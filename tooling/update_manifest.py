@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -31,6 +30,11 @@ def version_code(value: str) -> int:
 def merge_manifest(args: argparse.Namespace) -> None:
     version, _ = parse_version(args.version)
     minimum, _ = parse_version(args.minimum_supported_version)
+    if args.tag.removeprefix("v") != version:
+        raise ValueError("Release tag and manifest version must match.")
+    force_update = args.force_update.lower()
+    if force_update not in {"true", "false"}:
+        raise ValueError("Force update must be either true or false.")
     if not SHA256_PATTERN.fullmatch(args.sha256):
         raise ValueError("Artifact SHA-256 must contain 64 hexadecimal characters.")
     if not args.asset_url.startswith(
@@ -55,7 +59,7 @@ def merge_manifest(args: argparse.Namespace) -> None:
             "version": version,
             "versionCode": version_code(version),
             "minimumSupportedVersion": minimum,
-            "forceUpdate": args.force_update.lower() == "true",
+            "forceUpdate": force_update == "true",
             "title": f"IBRIX {version}",
             "description": f"تحديث IBRIX للإصدار {version}",
         }

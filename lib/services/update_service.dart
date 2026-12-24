@@ -242,62 +242,53 @@ class UpdateService {
   Future<_ReleasePayload> _loadRelease({required bool bypassCache}) async {
     if (!bypassCache) {
       final cached = _readCache();
-      if (cached != null) return cached;
+      if (cached != null &&
+          _releaseSupportsCurrentPlatform(cached.release, cached.manifest)) {
+        return cached;
+      }
+      if (cached != null) {
+        await _preferences!.remove(cachedReleaseKey);
+      }
     }
 
     final latestUri = Uri.parse(UpdateConfig.latestReleaseApiUrl);
-    final response = await _get(latestUri);
-    Map<String, dynamic> release;
-    if (response.statusCode == 404) {
-      release = await _firstStableRelease();
-    } else if (response.statusCode == 200) {
-      release = _asMap(jsonDecode(response.body), 'GitHub release');
-      if (_isDraftOrPrerelease(release)) {
-        release = await _firstStableRelease();
-      }
-    } else {
+    final latestResponse = await _get(latestUri);
+    Map<String, dynamic>? latestRelease;
+    if (latestResponse.statusCode == 200) {
+      latestRelease = _asMap(jsonDecode(latestResponse.body), 'GitHub release');
+    } else if (latestResponse.statusCode != 404) {
       throw http.ClientException(
-        'GitHub API returned HTTP ${response.statusCode}.',
+        'GitHub API returned HTTP ${latestResponse.statusCode}.',
         latestUri,
       );
     }
 
-    Map<String, dynamic>? manifest;
-    final assets = _assets(release);
-    Map<String, dynamic>? manifestAsset;
-    for (final asset in assets) {
-      if (asset['name']?.toString().toLowerCase() ==
-          UpdateConfig.manifestAssetName) {
-        manifestAsset = asset;
-        break;
+    final candidates = await _stableReleases();
+    if (latestRelease != null && !_isDraftOrPrerelease(latestRelease)) {
+      final tag = _optionalString(latestRelease['tag_name']);
+      if (tag != null && _semverPattern.hasMatch(tag)) {
+        candidates.removeWhere((release) => release['tag_name'] == tag);
+        candidates.add(latestRelease);
       }
     }
-    if (manifestAsset != null) {
-      final manifestUri = _githubReleaseAssetUri(
-        manifestAsset['browser_download_url'],
-        'update.json URL',
-      );
-      final manifestResponse = await _get(manifestUri);
-      if (manifestResponse.statusCode != 200) {
-        throw FormatException(
-          'تعذّر تحميل update.json (HTTP ${manifestResponse.statusCode}).',
-        );
-      }
-      if (manifestResponse.bodyBytes.length > 1024 * 1024) {
-        throw const FormatException('حجم update.json أكبر من الحد المسموح.');
-      }
-      manifest = _asMap(
-        jsonDecode(utf8.decode(manifestResponse.bodyBytes)),
-        'update.json',
-      );
+    final orderedCandidates = orderStableReleases(candidates);
+    if (orderedCandidates.isEmpty) {
+      throw const NoPublishedReleaseException();
     }
 
-    final payload = _ReleasePayload(release: release, manifest: manifest);
-    await _writeCache(payload);
-    return payload;
+    for (final release in orderedCandidates) {
+      final manifest = await _readReleaseManifest(release);
+      if (!_releaseSupportsCurrentPlatform(release, manifest)) continue;
+      final payload = _ReleasePayload(release: release, manifest: manifest);
+      await _writeCache(payload);
+      return payload;
+    }
+    throw const FormatException(
+      'لا يوجد إصدار مستقر يحتوي ملف تنزيل مناسب لهذا الجهاز.',
+    );
   }
 
-  Future<Map<String, dynamic>> _firstStableRelease() async {
+  Future<List<Map<String, dynamic>>> _stableReleases() async {
     final uri = Uri.parse(UpdateConfig.releasesApiUrl);
     final response = await _get(uri);
     if (response.statusCode != 200) {
@@ -310,13 +301,94 @@ class UpdateService {
     if (decoded is! List) {
       throw const FormatException('GitHub releases response is not a list.');
     }
-    for (final item in decoded) {
-      if (item is Map) {
-        final release = Map<String, dynamic>.from(item);
-        if (!_isDraftOrPrerelease(release)) return release;
+    return decoded
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .where(
+          (release) =>
+              !_isDraftOrPrerelease(release) &&
+              _optionalString(release['tag_name']) != null &&
+              _semverPattern.hasMatch(release['tag_name'].toString()),
+        )
+        .toList();
+  }
+
+  Future<Map<String, dynamic>?> _readReleaseManifest(
+    Map<String, dynamic> release,
+  ) async {
+    final assets = _assets(release);
+    Map<String, dynamic>? manifestAsset;
+    for (final asset in assets) {
+      if (asset['name']?.toString().toLowerCase() ==
+          UpdateConfig.manifestAssetName) {
+        manifestAsset = asset;
+        break;
       }
     }
-    throw const NoPublishedReleaseException();
+    if (manifestAsset == null) return null;
+
+    final manifestUri = _githubReleaseAssetUri(
+      manifestAsset['browser_download_url'],
+      'update.json URL',
+    );
+    final response = await _get(manifestUri);
+    if (response.statusCode != 200) {
+      throw FormatException(
+        'تعذّر تحميل update.json (HTTP ${response.statusCode}).',
+      );
+    }
+    if (response.bodyBytes.length > 1024 * 1024) {
+      throw const FormatException('حجم update.json أكبر من الحد المسموح.');
+    }
+    return _asMap(jsonDecode(utf8.decode(response.bodyBytes)), 'update.json');
+  }
+
+  bool _releaseSupportsCurrentPlatform(
+    Map<String, dynamic> release,
+    Map<String, dynamic>? manifest,
+  ) {
+    final platform = _currentPlatform();
+    final manifestKey = switch (platform) {
+      _UpdatePlatform.android => 'apkUrl',
+      _UpdatePlatform.windows => 'windowsUrl',
+      _UpdatePlatform.web => null,
+      _UpdatePlatform.other => null,
+    };
+    if (manifestKey != null && manifest?[manifestKey] != null) {
+      _githubReleaseAssetUri(manifest![manifestKey], manifestKey);
+      return true;
+    }
+    if (platform == _UpdatePlatform.web && manifest != null) {
+      for (final key in ['windowsUrl', 'apkUrl']) {
+        if (manifest[key] != null) {
+          _githubReleaseAssetUri(manifest[key], key);
+          return true;
+        }
+      }
+    }
+    return _selectAsset(_assets(release), platform) != null;
+  }
+
+  @visibleForTesting
+  static List<Map<String, dynamic>> orderStableReleases(
+    Iterable<Map<String, dynamic>> releases,
+  ) {
+    final ordered = releases
+        .where(
+          (release) =>
+              !_isDraftOrPrerelease(release) &&
+              _optionalString(release['tag_name']) != null &&
+              _semverPattern.hasMatch(release['tag_name'].toString()),
+        )
+        .toList();
+    ordered.sort((left, right) {
+      final leftTag = left['tag_name'].toString();
+      final rightTag = right['tag_name'].toString();
+      if (isNewerVersion(leftTag, rightTag)) return -1;
+      if (isNewerVersion(rightTag, leftTag)) return 1;
+      return 0;
+    });
+    return ordered;
   }
 
   Future<http.Response> _get(Uri uri) => _client
@@ -666,6 +738,7 @@ class UpdateService {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
+      if (map['selectionVersion'] != 2) return null;
       final cachedAt = DateTime.tryParse(map['cachedAt']?.toString() ?? '');
       final release = map['release'];
       final manifest = map['manifest'];
@@ -690,6 +763,7 @@ class UpdateService {
     cachedReleaseKey,
     jsonEncode({
       'cachedAt': DateTime.now().toIso8601String(),
+      'selectionVersion': 2,
       'release': payload.release,
       'manifest': payload.manifest,
     }),

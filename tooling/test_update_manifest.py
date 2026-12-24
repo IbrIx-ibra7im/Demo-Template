@@ -48,8 +48,8 @@ class UpdateManifestTests(unittest.TestCase):
 
             manifest = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["versionCode"], 1_002_003)
-            self.assertEqual(manifest["apkUrl"].endswith("app.apk"), True)
-            self.assertEqual(manifest["windowsUrl"].endswith("setup.exe"), True)
+            self.assertTrue(manifest["apkUrl"].endswith("app.apk"))
+            self.assertTrue(manifest["windowsUrl"].endswith("setup.exe"))
 
     def test_merge_rejects_an_external_artifact_url(self):
         with self.assertRaises(ValueError):

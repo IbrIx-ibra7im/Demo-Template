@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'update_config.dart';
+
 typedef FileProgressCallback =
     void Function(int receivedBytes, int totalBytes, double bytesPerSecond);
 
@@ -24,6 +26,11 @@ class UpdateFileStore {
     final updatesDirectory = Directory(
       '${temp.path}${Platform.pathSeparator}updates',
     );
+    if (await FileSystemEntity.isLink(updatesDirectory.path)) {
+      throw const FileSystemException(
+        'The application update directory must not be a symbolic link.',
+      );
+    }
     final updatesRoot = await updatesDirectory.resolveSymbolicLinks();
     final resolvedFile = await file.resolveSymbolicLinks();
     final allowedPrefix = '$updatesRoot${Platform.pathSeparator}';
@@ -64,10 +71,7 @@ class UpdateFileStore {
     final temp = await getTemporaryDirectory();
     final directory = Directory('${temp.path}${Platform.pathSeparator}updates');
     await directory.create(recursive: true);
-    final safeName = fileName.replaceAll(
-      RegExp(r'[<>:"/\\|?*\x00-\x1F]'),
-      '_',
-    );
+    final safeName = fileName.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_');
     if (safeName.isEmpty || safeName == '.' || safeName == '..') {
       throw const FormatException('The update filename is invalid.');
     }
@@ -104,13 +108,14 @@ class UpdateFileStore {
           responseType: ResponseType.stream,
           headers: {
             if (resumedBytes > 0) 'Range': 'bytes=$resumedBytes-',
-            'User-Agent': 'DaleelAlMawaqi-Updater',
+            'User-Agent': UpdateConfig.userAgent,
           },
           validateStatus: (status) => status != null && status < 500,
         ),
       );
       final status = response.statusCode ?? 0;
       if (status == 416 && resumedBytes > 0) {
+        await _closeResponse(response);
         await _deleteIfExists(partFile);
         resumedBytes = 0;
         if (restartedWithoutRange) {
@@ -122,6 +127,7 @@ class UpdateFileStore {
         continue;
       }
       if (resumedBytes > 0 && status == 200) {
+        await _closeResponse(response);
         await _deleteIfExists(partFile);
         resumedBytes = 0;
         if (restartedWithoutRange) {
@@ -133,6 +139,7 @@ class UpdateFileStore {
         continue;
       }
       if (status != 200 && status != 206) {
+        await _closeResponse(response);
         throw HttpException('Update download failed with HTTP $status.');
       }
       if (resumedBytes > 0 && status != 206) {
@@ -251,6 +258,13 @@ class UpdateFileStore {
     if (await file.exists()) {
       await file.delete();
     }
+  }
+
+  Future<void> _closeResponse(Response<ResponseBody> response) async {
+    final stream = response.data?.stream;
+    if (stream == null) return;
+    final subscription = stream.listen((_) {});
+    await subscription.cancel();
   }
 
   Future<void> cancel(CancelToken token) async {
