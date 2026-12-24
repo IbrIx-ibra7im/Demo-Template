@@ -4,8 +4,10 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
+import '../services/update_service.dart';
 import '../widgets/brand_mark.dart';
 import 'information_screen.dart';
+import 'update_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -179,10 +181,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 20),
+          _SectionLabel(title: strings.isArabic ? 'التحديثات' : 'Updates'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.system_update_alt_rounded),
+                  title: Text(
+                    strings.isArabic ? 'الإصدار الحالي' : 'Current version',
+                  ),
+                  subtitle: Text(_version),
+                  trailing: TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => UpdateScreen(isArabic: _arabic),
+                      ),
+                    ),
+                    child: Text(strings.isArabic ? 'التفاصيل' : 'Details'),
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                ValueListenableBuilder<bool>(
+                  valueListenable: UpdateService.autoCheckEnabledNotifier,
+                  builder: (context, enabled, _) => SwitchListTile(
+                    secondary: const Icon(Icons.autorenew_rounded),
+                    title: Text(
+                      strings.isArabic
+                          ? 'الفحص التلقائي عند التشغيل'
+                          : 'Check automatically at startup',
+                    ),
+                    value: enabled,
+                    onChanged: UpdateService.instance.setAutoCheckEnabled,
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.search_rounded),
+                  title: Text(
+                    strings.isArabic
+                        ? 'فحص التحديثات الآن'
+                        : 'Check for updates now',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => checkUpdate(context, manual: true),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 18),
           Center(
             child: Text(
-              '${strings.developer}: IBRIX',
+              '${strings.designer}: ${strings.designerName}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

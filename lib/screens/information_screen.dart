@@ -40,8 +40,8 @@ class InformationScreen extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const Icon(Icons.person_outline_rounded),
-              title: Text(strings.developer),
-              subtitle: const Text('IBRIX'),
+              title: Text(strings.designer),
+              subtitle: Text(strings.designerName),
             ),
           ),
         ],

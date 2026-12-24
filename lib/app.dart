@@ -35,7 +35,19 @@ class _IbrixAppState extends State<IbrixApp> {
       themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
-      home: HomeScreen(strings: strings, isDark: _isDark, isArabic: _isArabic),
+      home: HomeScreen(
+        strings: strings,
+        isDark: _isDark,
+        isArabic: _isArabic,
+        onDarkModeChanged: (value) {
+          setState(() => _isDark = value);
+          widget.preferences.setBool('darkMode', value);
+        },
+        onLanguageChanged: (value) {
+          setState(() => _isArabic = value);
+          widget.preferences.setBool('arabic', value);
+        },
+      ),
     );
   }
 }
@@ -93,6 +105,13 @@ class AppStrings {
   String get rate => isArabic ? 'تقييم التطبيق' : 'Rate app';
   String get about => isArabic ? 'حول التطبيق' : 'About';
   String get privacy => isArabic ? 'سياسة الخصوصية' : 'Privacy policy';
+  String get menu => isArabic ? 'القائمة' : 'Menu';
+  String get designer => isArabic ? 'مصمم الموقع' : 'Website designer';
+  String get designerName =>
+      isArabic ? 'إبراهيم أسامة إبراهيم' : 'Ibrahim Osama Ibrahim';
+  String get siteInformation =>
+      isArabic ? 'معلومات الموقع' : 'Website information';
+  String get website => isArabic ? 'زيارة الموقع' : 'Visit website';
   String get version => isArabic ? 'الإصدار' : 'Version';
   String get developer => isArabic ? 'المطوّر' : 'Developer';
   String get downloadStarted =>

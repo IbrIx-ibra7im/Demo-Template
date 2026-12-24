@@ -8,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
+import '../services/update_service.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -15,11 +17,15 @@ class HomeScreen extends StatefulWidget {
     required this.strings,
     required this.isDark,
     required this.isArabic,
+    required this.onDarkModeChanged,
+    required this.onLanguageChanged,
   });
 
   final AppStrings strings;
   final bool isDark;
   final bool isArabic;
+  final ValueChanged<bool> onDarkModeChanged;
+  final ValueChanged<bool> onLanguageChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -74,6 +80,11 @@ class _HomeScreenState extends State<HomeScreen> {
         );
     }
     _watchConnectivity();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && UpdateService.autoCheckEnabledNotifier.value) {
+        checkUpdate(context);
+      }
+    });
   }
 
   Future<void> _watchConnectivity() async {
@@ -253,9 +264,17 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: _loadSite,
               icon: const Icon(Icons.refresh_rounded),
             ),
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: strings.menu,
+                onPressed: () => Scaffold.of(context).openEndDrawer(),
+                icon: const Icon(Icons.menu_rounded),
+              ),
+            ),
             const SizedBox(width: 4),
           ],
         ),
+        endDrawer: _buildDrawer(strings),
         body: Column(
           children: [
             if (!kIsWeb && _isLoading && !_isOffline)
@@ -279,6 +298,122 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrawer(AppStrings strings) {
+    return Drawer(
+      child: Directionality(
+        textDirection: strings.isArabic ? TextDirection.rtl : TextDirection.ltr,
+        child: SafeArea(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              Container(
+                height: 232,
+                padding: const EdgeInsets.all(20),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF172B4D), Color(0xFF159BBA)],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const CircleAvatar(
+                        radius: 40,
+                        backgroundImage: AssetImage(
+                          'assets/images/ibrahim_osama_ibrahim.jpeg',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      strings.designerName,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      strings.designer,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 8),
+                child: Text(
+                  strings.siteInformation,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.apps_rounded),
+                title: Text(strings.appName),
+                subtitle: const Text('ibrix-ibra7im.github.io'),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 8),
+                child: Text(
+                  strings.aboutDescription,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                  textAlign: strings.isArabic
+                      ? TextAlign.right
+                      : TextAlign.left,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded),
+                title: Text(strings.website),
+                subtitle: const Text('https://ibrix-ibra7im.github.io/'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  unawaited(_openExternal(Uri.parse(_siteUri)));
+                },
+              ),
+              const Divider(indent: 16, endIndent: 16),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(strings.settings),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsScreen(
+                        strings: strings,
+                        isDark: widget.isDark,
+                        isArabic: widget.isArabic,
+                        onDarkModeChanged: widget.onDarkModeChanged,
+                        onLanguageChanged: widget.onLanguageChanged,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

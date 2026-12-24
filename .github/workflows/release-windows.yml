@@ -1,0 +1,164 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build (for example v1.2.3)
+        required: true
+        type: string
+      minimum_supported_version:
+        description: Oldest app version allowed to update without a forced upgrade
+        required: false
+        default: "1.0.0"
+        type: string
+      force_update:
+        description: Require users to install this update
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: Release notes, one item per line
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG_INPUT: ${{ inputs.tag || github.ref_name }}
+      MINIMUM_SUPPORTED_VERSION: ${{ inputs.minimum_supported_version || '1.0.0' }}
+      FORCE_UPDATE: ${{ inputs.force_update || false }}
+      RELEASE_NOTES: ${{ inputs.release_notes || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Validate release version and derive build number
+        id: release
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG_INPUT -replace '^refs/tags/', ''
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw 'Release tag must match vX.Y.Z.'
+          }
+          $version = $tag.Substring(1)
+          $versionCode = python tooling/update_manifest.py version-code $version
+          if ($LASTEXITCODE -ne 0) { throw 'Could not derive Android-compatible build number.' }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "version_code=$versionCode" >> $env:GITHUB_OUTPUT
+      - name: Download existing release manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\release-base" | Out-Null
+          $releaseJson = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json assets 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $release = $releaseJson | ConvertFrom-Json
+            if ($release.assets.name -contains 'update.json') {
+              gh release download $env:TAG --repo $env:GITHUB_REPOSITORY `
+                --pattern update.json --dir "$env:RUNNER_TEMP\release-base"
+              if ($LASTEXITCODE -ne 0) { throw 'Could not download the existing update.json.' }
+            }
+          }
+      - name: Build Windows application
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release `
+            --build-name "${{ steps.release.outputs.version }}" `
+            --build-number "${{ steps.release.outputs.version_code }}"
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows release build failed.' }
+      - name: Package portable build and installer
+        shell: pwsh
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $releaseDirectory = 'build\windows\x64\runner\Release'
+          $portablePath = "$env:RUNNER_TEMP\ibrix-$env:TAG-windows.zip"
+          Compress-Archive -Path "$releaseDirectory\*" -DestinationPath $portablePath -Force
+          New-Item -ItemType Directory -Force 'build\installer' | Out-Null
+          $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $compiler "/DAppVersion=$env:VERSION" 'windows\ibrix_setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed to create the installer.' }
+          $installerPath = "build\installer\ibrix-setup-v$env:VERSION.exe"
+          if (-not (Test-Path $installerPath)) { throw "Installer not found: $installerPath" }
+          "portable_path=$portablePath" >> $env:GITHUB_OUTPUT
+          "installer_path=$installerPath" >> $env:GITHUB_OUTPUT
+      - name: Generate update manifest
+        id: manifest
+        shell: pwsh
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $portablePath = "$env:RUNNER_TEMP\ibrix-$env:TAG-windows.zip"
+          $installerPath = "build\installer\ibrix-setup-v$env:VERSION.exe"
+          $digest = (Get-FileHash -Algorithm SHA256 $installerPath).Hash.ToLowerInvariant()
+          $repositoryParts = $env:GITHUB_REPOSITORY.Split('/')
+          $owner = $repositoryParts[0]
+          $repository = $repositoryParts[1]
+          $assetUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/ibrix-setup-v$env:VERSION.exe"
+          $manifestPath = "$env:RUNNER_TEMP\update.json"
+          $arguments = @(
+            'tooling/update_manifest.py', 'merge',
+            '--platform', 'windows',
+            '--version', $env:VERSION,
+            '--tag', $env:TAG,
+            '--owner', $owner,
+            '--repository', $repository,
+            '--asset-url', $assetUrl,
+            '--sha256', $digest,
+            '--minimum-supported-version', $env:MINIMUM_SUPPORTED_VERSION,
+            '--force-update', $env:FORCE_UPDATE,
+            '--release-notes', $env:RELEASE_NOTES,
+            '--output', $manifestPath
+          )
+          $baseManifest = "$env:RUNNER_TEMP\release-base\update.json"
+          if (Test-Path $baseManifest) { $arguments += @('--base-file', $baseManifest) }
+          python @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create update.json.' }
+          "installer_path=$installerPath" >> $env:GITHUB_OUTPUT
+          "portable_path=$portablePath" >> $env:GITHUB_OUTPUT
+          "manifest_path=$manifestPath" >> $env:GITHUB_OUTPUT
+      - name: Publish Windows assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          INSTALLER_PATH: ${{ steps.manifest.outputs.installer_path }}
+          PORTABLE_PATH: ${{ steps.manifest.outputs.portable_path }}
+          MANIFEST_PATH: ${{ steps.manifest.outputs.manifest_path }}
+        run: |
+          $release = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $env:INSTALLER_PATH $env:PORTABLE_PATH $env:MANIFEST_PATH `
+              --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $env:TAG $env:INSTALLER_PATH $env:PORTABLE_PATH $env:MANIFEST_PATH `
+              --repo $env:GITHUB_REPOSITORY --title "IBRIX $env:VERSION" `
+              --notes "$env:RELEASE_NOTES"
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the Windows release assets.' }

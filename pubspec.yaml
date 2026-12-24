@@ -39,6 +39,12 @@ dependencies:
   url_launcher: ^6.3.3
   webview_flutter: ^4.14.1
   webview_flutter_web: ^0.2.3
+  http: ^1.7.0
+  dio: ^5.11.1
+  crypto: ^3.0.8
+  path_provider: ^2.1.6
+  open_filex: ^5.0.0
+  hive_flutter: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +67,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/images/ibrahim_osama_ibrahim.jpeg
 
   # To add assets to your application, add an assets section, like this:
   # assets:
