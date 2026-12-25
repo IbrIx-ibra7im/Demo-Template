@@ -49,7 +49,7 @@ class AppConfig {
   // ===========================================================================
 
   /// رابط الموقع الرئيسي الذي يُعرض داخل WebView ويُستخدم في المشاركة
-  static const String websiteUrl = 'https://ibrix-ibra7im.github.io/';
+  static const String websiteUrl = 'https://ibrix-ibra7im.github.io';
 
   /// رابط زر «تقييم التطبيق» (ضع رابط المتجر عند توفره، أو اتركه مطابقاً للموقع)
   static const String rateUrl = websiteUrl;
