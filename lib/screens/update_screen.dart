@@ -48,7 +48,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.toString();
+        _error = formatUpdateError(error);
         _loading = false;
       });
     }

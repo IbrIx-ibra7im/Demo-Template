@@ -71,10 +71,18 @@ jobs:
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
-            echo "::error::Configure the ANDROID_KEYSTORE_BASE64 repository secret."
+          missing=()
+          [[ -z "${ANDROID_KEYSTORE_BASE64:-}" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "${ANDROID_KEY_ALIAS:-}" ]] && missing+=("ANDROID_KEY_ALIAS")
+          [[ -z "${ANDROID_KEY_PASSWORD:-}" ]] && missing+=("ANDROID_KEY_PASSWORD")
+          [[ -z "${ANDROID_STORE_PASSWORD:-}" ]] && missing+=("ANDROID_STORE_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required GitHub Secrets for Android signing: ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           key_path="$RUNNER_TEMP/ibrix-upload.jks"
@@ -142,6 +150,7 @@ jobs:
             args+=(--base-file "$RUNNER_TEMP/release-base/update.json")
           fi
           python tooling/update_manifest.py "${args[@]}"
+          python -c "import json; d = json.load(open('$RUNNER_TEMP/update.json', encoding='utf-8')); assert d.get('apkUrl') and d.get('sha256'), 'update.json is missing apkUrl or sha256'"
           echo "apk_path=$apk_path" >> "$GITHUB_OUTPUT"
           echo "manifest_path=$RUNNER_TEMP/update.json" >> "$GITHUB_OUTPUT"
       - name: Publish Android assets

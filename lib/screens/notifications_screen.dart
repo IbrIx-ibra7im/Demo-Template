@@ -33,7 +33,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _service.fetchNotifications(manual: manual, showSystemAlert: false);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error.toString());
+        final message = error is FormatException
+            ? error.message
+            : 'تعذّر جلب الإشعارات حالياً. تحقق من اتصال الإنترنت وحاول مرة أخرى.';
+        setState(() => _error = message);
       }
     } finally {
       if (mounted) {

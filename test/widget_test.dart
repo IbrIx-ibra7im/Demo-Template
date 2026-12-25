@@ -105,4 +105,17 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('formatUpdateError hides technical exception prefixes', () {
+    expect(
+      formatUpdateError(
+        const FormatException('لا يوجد إصدار مستقر منشور لنظام Android.'),
+      ),
+      'لا يوجد إصدار مستقر منشور لنظام Android.',
+    );
+    expect(
+      formatUpdateError(StateError('فشل مؤقت')).contains('StateError'),
+      isFalse,
+    );
+  });
 }

@@ -274,7 +274,7 @@ class UpdateService {
       }
       return info;
     } catch (error) {
-      _lastErrorMessage = error.toString();
+      _lastErrorMessage = formatUpdateError(error);
       if (!_isBusyWithTransfer) {
         statusNotifier.value = UpdateStatus.error;
       }
@@ -775,12 +775,12 @@ class UpdateService {
         statusNotifier.value = UpdateStatus.cancelled;
         throw const DownloadCancelledException();
       }
-      _lastErrorMessage = error.toString();
+      _lastErrorMessage = formatUpdateError(error);
       statusNotifier.value = UpdateStatus.error;
       rethrow;
     } catch (error) {
       if (statusNotifier.value != UpdateStatus.cancelled) {
-        _lastErrorMessage = error.toString();
+        _lastErrorMessage = formatUpdateError(error);
         statusNotifier.value = UpdateStatus.error;
       }
       rethrow;
@@ -824,7 +824,7 @@ class UpdateService {
       statusNotifier.value = UpdateStatus.completed;
       return InstallResult.started;
     } catch (error) {
-      _lastErrorMessage = error.toString();
+      _lastErrorMessage = formatUpdateError(error);
       statusNotifier.value = UpdateStatus.error;
       rethrow;
     }
@@ -990,6 +990,35 @@ class UpdateService {
       _bodyHashPattern.firstMatch(body)?.group(1);
 }
 
+/// Converts technical update exceptions into clean, user-friendly Arabic text.
+String formatUpdateError(Object error) {
+  if (error is NoPublishedReleaseException) return error.toString();
+  if (error is DownloadCancelledException) return error.toString();
+  if (error is FormatException) return error.message;
+  if (error is TimeoutException) {
+    return 'انتهت مهلة الاتصال. تحقق من الإنترنت وحاول مرة أخرى.';
+  }
+  if (error is http.ClientException) {
+    return 'تعذّر الاتصال بخادم التحديثات. حاول مرة أخرى لاحقاً.';
+  }
+  if (error is DioException) {
+    if (CancelToken.isCancel(error)) {
+      return 'تم إلغاء التنزيل مع الاحتفاظ بالملف الجزئي.';
+    }
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout =>
+        'انتهت مهلة تنزيل التحديث. تحقق من الإنترنت وحاول مرة أخرى.',
+      DioExceptionType.connectionError =>
+        'تعذّر الاتصال بالإنترنت أثناء تنزيل التحديث.',
+      _ => 'تعذّر تنزيل ملف التحديث. حاول مرة أخرى.',
+    };
+  }
+  final raw = error.toString();
+  return raw.replaceFirst(RegExp(r'^[A-Za-z0-9_]+Exception:\s*'), '').trim();
+}
+
 Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
   final service = UpdateService.instance;
   try {
@@ -1030,7 +1059,7 @@ Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
     if (context.mounted && manual) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('تعذّر فحص التحديثات: $error')));
+      ).showSnackBar(SnackBar(content: Text(formatUpdateError(error))));
     }
   }
 }

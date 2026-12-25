@@ -60,7 +60,7 @@ class _UpdateDialogState extends State<UpdateDialog>
       final path = await widget.service.downloadUpdate(widget.info);
       if (mounted && path.isNotEmpty) setState(() => _filePath = path);
     } catch (error) {
-      if (mounted) setState(() => _errorMessage = error.toString());
+      if (mounted) setState(() => _errorMessage = formatUpdateError(error));
     }
   }
 
@@ -111,7 +111,7 @@ class _UpdateDialogState extends State<UpdateDialog>
         widget.service.statusNotifier.value = UpdateStatus.error;
         setState(() {
           _installFailed = true;
-          _errorMessage = error.toString();
+          _errorMessage = formatUpdateError(error);
         });
       }
     }
