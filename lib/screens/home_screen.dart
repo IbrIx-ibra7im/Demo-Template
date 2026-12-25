@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
+import '../config/app_config.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import 'notifications_screen.dart';
@@ -24,7 +25,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _siteUri = 'https://ibrix-ibra7im.github.io/';
   static const _downloadChannel = MethodChannel('ibrix/downloads');
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -83,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(_checkNotifications());
     });
     _notificationsTimer = Timer.periodic(
-      const Duration(minutes: 15),
+      AppConfig.notificationsCheckInterval,
       (_) => unawaited(_checkNotifications()),
     );
   }
@@ -160,7 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return NavigationDecision.prevent;
     }
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      if (uri.host == Uri.parse(_siteUri).host) {
+      if (uri.host == AppConfig.websiteHost) {
         return NavigationDecision.navigate;
       }
       unawaited(_openExternal(uri));
@@ -262,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _isLoading = true;
       _hasLoadError = false;
     });
-    await _controller.loadRequest(Uri.parse(_siteUri));
+    await _controller.loadRequest(Uri.parse(AppConfig.websiteUrl));
   }
 
   Future<void> _goBack() async {
@@ -487,7 +487,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'ibrix-ibra7im.github.io',
+                        AppConfig.websiteHost,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: const Color(0xFF0F766E),
                           fontWeight: FontWeight.w700,

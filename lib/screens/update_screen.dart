@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/update_config.dart';
+import '../config/app_config.dart';
 import '../services/update_service.dart';
 import '../widgets/update_dialog.dart';
 
@@ -287,7 +287,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
   Future<void> _openReleases() async {
     try {
       final opened = await launchUrl(
-        Uri.parse(UpdateConfig.releasesUrl),
+        Uri.parse(AppConfig.releasesUrl),
         mode: LaunchMode.externalApplication,
       );
       if (opened || !mounted) return;

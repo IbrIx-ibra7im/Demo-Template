@@ -1,22 +1,23 @@
+import '../config/app_config.dart';
+
+/// طبقة توافق تعيد توجيه كل ثوابت التحديث والإشعارات إلى [AppConfig].
+///
+/// لتغيير المستودع أو الروابط، عدّل ملف `lib/config/app_config.dart` فقط.
 class UpdateConfig {
   const UpdateConfig._();
 
-  static const githubOwner = 'IbrIx-ibra7im';
-  static const repository = 'Demo-Template';
-  static const userAgent = 'DaleelAlMawaqi-Updater';
-  static const manifestAssetName = 'update.json';
-  static const requestTimeout = Duration(seconds: 15);
-  static const cacheDuration = Duration(minutes: 30);
+  static String get githubOwner => AppConfig.githubOwner;
+  static String get repository => AppConfig.githubRepository;
+  static String get userAgent => AppConfig.userAgent;
+  static String get manifestAssetName => AppConfig.updateManifestName;
+  static Duration get requestTimeout => AppConfig.requestTimeout;
+  static Duration get cacheDuration => AppConfig.cacheDuration;
 
-  static const releasesUrl =
-      'https://github.com/$githubOwner/$repository/releases';
-  static const latestReleaseApiUrl =
-      'https://api.github.com/repos/$githubOwner/$repository/releases/latest';
-  static const releasesApiUrl =
-      'https://api.github.com/repos/$githubOwner/$repository/releases?per_page=100';
-  static const notificationsBranch = 'main';
-  static const notificationsUrl =
-      'https://raw.githubusercontent.com/$githubOwner/$repository/$notificationsBranch/notifications.json';
-  static const notificationsFallbackApiUrl =
-      'https://api.github.com/repos/$githubOwner/$repository/contents/notifications.json?ref=$notificationsBranch';
+  static String get releasesUrl => AppConfig.releasesUrl;
+  static String get latestReleaseApiUrl => AppConfig.latestReleaseApiUrl;
+  static String get releasesApiUrl => AppConfig.releasesApiUrl;
+  static String get notificationsBranch => AppConfig.githubBranch;
+  static String get notificationsUrl => AppConfig.notificationsUrl;
+  static String get notificationsFallbackApiUrl =>
+      AppConfig.notificationsFallbackApiUrl;
 }

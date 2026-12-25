@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'update_config.dart';
+import '../config/app_config.dart';
 import 'update_service.dart';
 
 enum AppNotificationType {
@@ -123,6 +123,7 @@ class NotificationService {
   static const readIdsKey = 'github_notifications_read_ids_v1';
   static const shownIdsKey = 'github_notifications_shown_ids_v1';
   static const cachedItemsKey = 'github_notifications_cache_v1';
+  static const cachedRepoKey = 'github_notifications_repo_v1';
   static const lastCheckedKey = 'github_notifications_last_checked_v1';
 
   final http.Client _client = http.Client();
@@ -153,8 +154,9 @@ class NotificationService {
       _preferences!.getString(lastCheckedKey) ?? '',
     );
 
+    final cachedRepo = _preferences!.getString(cachedRepoKey);
     final cachedRaw = _preferences!.getString(cachedItemsKey);
-    if (cachedRaw != null) {
+    if (cachedRaw != null && cachedRepo == AppConfig.repositorySlug) {
       try {
         final decoded = jsonDecode(cachedRaw);
         final items = parseNotifications(decoded);
@@ -163,6 +165,9 @@ class NotificationService {
       } on FormatException {
         await _preferences!.remove(cachedItemsKey);
       }
+    } else if (cachedRepo != null && cachedRepo != AppConfig.repositorySlug) {
+      await _preferences!.remove(cachedItemsKey);
+      await _preferences!.remove(cachedRepoKey);
     }
   }
 
@@ -264,6 +269,7 @@ class NotificationService {
     final now = DateTime.now();
     lastCheckedAtNotifier.value = now;
     await _preferences!.setString(lastCheckedKey, now.toIso8601String());
+    await _preferences!.setString(cachedRepoKey, AppConfig.repositorySlug);
     await _preferences!.setString(
       cachedItemsKey,
       jsonEncode(filtered.map((item) => item.toJson()).toList()),
@@ -296,7 +302,7 @@ class NotificationService {
   }
 
   Future<String> _downloadManifestText({required bool manual}) async {
-    final rawBase = Uri.parse(UpdateConfig.notificationsUrl);
+    final rawBase = Uri.parse(AppConfig.notificationsUrl);
     final rawUri = manual
         ? rawBase.replace(
             queryParameters: {'t': DateTime.now().millisecondsSinceEpoch.toString()},
@@ -307,34 +313,36 @@ class NotificationService {
       final response = await _client
           .get(
             rawUri,
-            headers: const {
+            headers: {
               'Accept': 'application/json',
-              'User-Agent': UpdateConfig.userAgent,
+              'User-Agent': AppConfig.userAgent,
               'Cache-Control': 'no-cache',
             },
           )
-          .timeout(UpdateConfig.requestTimeout);
+          .timeout(AppConfig.requestTimeout);
       if (response.statusCode == 200) {
         return utf8.decode(response.bodyBytes);
       }
       if (response.statusCode == 404) {
-        throw const FormatException('لم يتم إنشاء ملف notifications.json على GitHub بعد.');
+        throw FormatException(
+          'لم يتم إنشاء ملف ${AppConfig.notificationsFileName} على GitHub بعد.',
+        );
       }
     } catch (error) {
       if (error is FormatException) rethrow;
     }
 
     // Fallback to GitHub Contents API if raw.githubusercontent.com fails.
-    final apiUri = Uri.parse(UpdateConfig.notificationsFallbackApiUrl);
+    final apiUri = Uri.parse(AppConfig.notificationsFallbackApiUrl);
     final apiResponse = await _client
         .get(
           apiUri,
-          headers: const {
+          headers: {
             'Accept': 'application/vnd.github+json',
-            'User-Agent': UpdateConfig.userAgent,
+            'User-Agent': AppConfig.userAgent,
           },
         )
-        .timeout(UpdateConfig.requestTimeout);
+        .timeout(AppConfig.requestTimeout);
     if (apiResponse.statusCode != 200) {
       throw http.ClientException(
         'تعذّر جلب الإشعارات من GitHub (HTTP ${apiResponse.statusCode}).',

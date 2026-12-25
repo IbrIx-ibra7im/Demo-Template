@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ibrix/app.dart';
+import 'package:ibrix/config/app_config.dart';
 import 'package:ibrix/services/notification_service.dart';
 import 'package:ibrix/services/update_service.dart';
 
@@ -86,5 +87,22 @@ void main() {
     expect(items.first.matchesVersion('1.0.0'), isTrue);
     expect(items.first.matchesVersion('2.0.0'), isFalse);
     expect(items.last.url, isNull);
+  });
+
+  test('AppConfig parses GitHub repository URLs with or without .git', () {
+    final withGit = AppConfig.parseGitHubRepository(
+      'https://github.com/IbrIx-ibra7im/Demo-Template.git',
+    );
+    final withoutGit = AppConfig.parseGitHubRepository(
+      'https://github.com/OtherOwner/OtherRepo/',
+    );
+    expect(withGit.owner, 'IbrIx-ibra7im');
+    expect(withGit.repository, 'Demo-Template');
+    expect(withoutGit.owner, 'OtherOwner');
+    expect(withoutGit.repository, 'OtherRepo');
+    expect(
+      () => AppConfig.parseGitHubRepository('https://example.com/a/b'),
+      throwsFormatException,
+    );
   });
 }

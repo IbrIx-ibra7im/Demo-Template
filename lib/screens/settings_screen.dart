@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
+import '../config/app_config.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../widgets/brand_mark.dart';
@@ -37,14 +38,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _share() async {
     await SharePlus.instance.share(
       ShareParams(
-        text:
-            'اكتشف منصة IBRIX للبرامج والتطبيقات: https://ibrix-ibra7im.github.io/',
+        text: 'اكتشف منصة IBRIX للبرامج والتطبيقات: ${AppConfig.websiteUrl}',
       ),
     );
   }
 
   Future<void> _rate() async {
-    final uri = Uri.parse('https://ibrix-ibra7im.github.io/');
+    final uri = Uri.parse(AppConfig.websiteUrl);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 

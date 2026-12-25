@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'update_config.dart';
+import '../config/app_config.dart';
 
 typedef FileProgressCallback =
     void Function(int receivedBytes, int totalBytes, double bytesPerSecond);
@@ -15,8 +15,8 @@ class UpdateFileStore {
   static const _androidChannel = MethodChannel('com.ibrix.app/update');
   final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 30),
+      connectTimeout: AppConfig.downloadConnectTimeout,
+      receiveTimeout: AppConfig.downloadReceiveTimeout,
     ),
   );
 
@@ -117,7 +117,7 @@ class UpdateFileStore {
           responseType: ResponseType.stream,
           headers: {
             if (resumedBytes > 0) 'Range': 'bytes=$resumedBytes-',
-            'User-Agent': UpdateConfig.userAgent,
+            'User-Agent': AppConfig.userAgent,
           },
           validateStatus: (status) => status != null && status < 500,
         ),

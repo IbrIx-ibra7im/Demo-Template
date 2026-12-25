@@ -11,8 +11,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config/app_config.dart';
 import '../widgets/update_dialog.dart';
-import 'update_config.dart';
 import 'update_file_store_stub.dart'
     if (dart.library.io) 'update_file_store_io.dart'
     as file_store;
@@ -297,7 +297,7 @@ class UpdateService {
     // Only query /releases/latest when the first page is full (100 releases)
     // or empty, saving an extra GitHub API call on every check.
     if (candidates.isEmpty || candidates.length >= 100) {
-      final latestUri = Uri.parse(UpdateConfig.latestReleaseApiUrl);
+      final latestUri = Uri.parse(AppConfig.latestReleaseApiUrl);
       final latestResponse = await _get(latestUri);
       if (latestResponse.statusCode == 200) {
         final latestRelease = _asMap(
@@ -353,7 +353,7 @@ class UpdateService {
   }
 
   Future<List<Map<String, dynamic>>> _stableReleases() async {
-    final uri = Uri.parse(UpdateConfig.releasesApiUrl);
+    final uri = Uri.parse(AppConfig.releasesApiUrl);
     final response = await _get(uri);
     if (response.statusCode != 200) {
       throw http.ClientException(
@@ -384,7 +384,7 @@ class UpdateService {
     Map<String, dynamic>? manifestAsset;
     for (final asset in assets) {
       if (asset['name']?.toString().toLowerCase() ==
-          UpdateConfig.manifestAssetName) {
+          AppConfig.updateManifestName) {
         manifestAsset = asset;
         break;
       }
@@ -480,10 +480,10 @@ class UpdateService {
         uri,
         headers: {
           'Accept': accept,
-          'User-Agent': UpdateConfig.userAgent,
+          'User-Agent': AppConfig.userAgent,
         },
       )
-      .timeout(UpdateConfig.requestTimeout);
+      .timeout(AppConfig.requestTimeout);
 
   Future<AppUpdateInfo> _buildUpdateInfo(_ReleasePayload payload) async {
     final release = payload.release;
@@ -841,13 +841,14 @@ class UpdateService {
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
       if (map['selectionVersion'] != 3) return null;
+      if (map['repository'] != AppConfig.repositorySlug) return null;
       final cachedAt = DateTime.tryParse(map['cachedAt']?.toString() ?? '');
       final release = map['release'];
       final manifest = map['manifest'];
       final age = cachedAt == null ? null : DateTime.now().difference(cachedAt);
       if (age == null ||
           age.isNegative ||
-          age > UpdateConfig.cacheDuration ||
+          age > AppConfig.cacheDuration ||
           release is! Map ||
           (manifest != null && manifest is! Map)) {
         return null;
@@ -866,6 +867,7 @@ class UpdateService {
     jsonEncode({
       'cachedAt': DateTime.now().toIso8601String(),
       'selectionVersion': 3,
+      'repository': AppConfig.repositorySlug,
       'release': payload.release,
       'manifest': payload.manifest,
     }),
@@ -924,8 +926,7 @@ class UpdateService {
 
   static Uri _githubReleaseAssetUri(Object? value, String label) {
     final uri = _httpsUri(value, label);
-    final expectedPrefix =
-        '/${UpdateConfig.githubOwner}/${UpdateConfig.repository}/releases/download/';
+    final expectedPrefix = AppConfig.releaseDownloadPrefix;
     if (uri.host != 'github.com' ||
         !uri.path.startsWith(expectedPrefix) ||
         uri.pathSegments.length < 5) {
@@ -943,9 +944,7 @@ class UpdateService {
     if (value == null) return null;
     final uri = _httpsUri(value, 'asset API URL');
     if (uri.host != 'api.github.com' ||
-        !uri.path.startsWith(
-          '/repos/${UpdateConfig.githubOwner}/${UpdateConfig.repository}/releases/assets/',
-        )) {
+        !uri.path.startsWith(AppConfig.releaseAssetApiPrefix)) {
       throw const FormatException(
         'asset API URL is not a trusted GitHub asset.',
       );
@@ -962,7 +961,7 @@ class UpdateService {
           (asset) =>
               _optionalString(asset['browser_download_url']) != null &&
               _optionalString(asset['name'])?.toLowerCase() !=
-                  UpdateConfig.manifestAssetName,
+                  AppConfig.updateManifestName,
         )
         .toList();
     bool extension(Map<String, dynamic> asset, String value) =>
