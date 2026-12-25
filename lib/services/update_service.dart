@@ -600,13 +600,6 @@ class UpdateService {
     final hasUpdate = manifest != null && platform == _UpdatePlatform.android
         ? newerVersion && versionCode! > currentVersionCode
         : newerVersion;
-    if (hasUpdate &&
-        platform == _UpdatePlatform.android &&
-        versionCode == null) {
-      throw const FormatException(
-        'لا يمكن تثبيت تحديث Android لأن versionCode غير موجود.',
-      );
-    }
     final mandatory =
         forceUpdate ||
         (minimumSupportedVersion != null &&

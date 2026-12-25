@@ -287,12 +287,9 @@ class UpdateFileStore {
   }
 
   Future<void> validateAndroidApk(String path, int? versionCode) async {
-    if (versionCode == null) {
-      throw const FormatException('Missing Android update versionCode.');
-    }
     await _androidChannel.invokeMethod<void>('validateApk', {
       'path': path,
-      'versionCode': versionCode,
+      'versionCode': ?versionCode,
     });
   }
 

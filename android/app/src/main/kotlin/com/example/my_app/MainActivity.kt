@@ -69,8 +69,8 @@ class MainActivity : FlutterActivity() {
                         val path = call.argument<String>("path")
                         val expectedVersionCode =
                             call.argument<Number>("versionCode")?.toLong()
-                        if (path.isNullOrBlank() || expectedVersionCode == null) {
-                            result.error("invalid_apk", "APK path and version are required.", null)
+                        if (path.isNullOrBlank()) {
+                            result.error("invalid_apk", "APK path is required.", null)
                         } else {
                             validateApk(path, expectedVersionCode, result)
                         }
@@ -167,7 +167,7 @@ class MainActivity : FlutterActivity() {
 
     private fun validateApk(
         path: String,
-        expectedVersionCode: Long,
+        expectedVersionCode: Long?,
         result: MethodChannel.Result
     ) {
         try {
@@ -208,7 +208,7 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION")
                 installedInfo.versionCode.toLong()
             }
-            if (apkVersionCode != expectedVersionCode ||
+            if ((expectedVersionCode != null && apkVersionCode != expectedVersionCode) ||
                 apkVersionCode <= installedVersionCode
             ) {
                 result.error(

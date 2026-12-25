@@ -37,6 +37,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showSplashOverlay = true;
   bool _isOffline = false;
   bool _hasLoadError = false;
+  bool _hasEverLoaded = false;
+  String? _lastLoadError;
+  String? _failedUrl;
   bool _canGoBack = false;
   bool _isDrawerOpen = false;
   bool _siteRequested = false;
@@ -47,42 +50,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _controller = WebViewController();
+    unawaited(_initWebView());
     if (!kIsWeb) {
-      _controller
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(AppConfig.surfaceColor)
-        ..setNavigationDelegate(
-          NavigationDelegate(
-            onProgress: (progress) {
-              if (!mounted) return;
-              setState(() {
-                _progress = progress;
-                if (progress >= 65 && _showSplashOverlay) {
-                  _dismissSplashOverlay();
-                }
-              });
-            },
-            onPageStarted: (_) {
-              if (!mounted) return;
-              setState(() {
-                _isLoading = true;
-                _hasLoadError = false;
-              });
-            },
-            onPageFinished: (_) => _pageLoaded(),
-            onWebResourceError: (error) {
-              if (error.isForMainFrame == true) _pageFailed();
-            },
-            onHttpError: (error) {
-              final statusCode = error.response?.statusCode;
-              if (statusCode != null && statusCode >= 500) _pageFailed();
-            },
-            onNavigationRequest: _handleNavigation,
-          ),
-        );
-      // Start loading immediately instead of waiting for connectivity plugin.
-      _siteRequested = true;
-      unawaited(_controller.loadRequest(Uri.parse(AppConfig.websiteUrl)));
       // Never keep the user stuck on the splash overlay on slow third-party assets.
       _splashTimeoutTimer = Timer(const Duration(seconds: 4), () {
         if (mounted && _showSplashOverlay) {
@@ -111,6 +80,135 @@ class _HomeScreenState extends State<HomeScreen> {
         (_) => unawaited(_checkNotifications()),
       );
     }
+  }
+
+  Future<void> _initWebView() async {
+    try {
+      if (!kIsWeb) {
+        await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+        await _controller.setBackgroundColor(AppConfig.surfaceColor);
+        await _controller.setNavigationDelegate(
+          NavigationDelegate(
+            onProgress: (progress) {
+              if (!mounted) return;
+              setState(() {
+                _progress = progress;
+                if (progress >= 65 && _showSplashOverlay) {
+                  _dismissSplashOverlay();
+                }
+              });
+            },
+            onPageStarted: (url) {
+              if (!mounted) return;
+              // Ignore Chromium's internal error page callback right after a failure.
+              if (_hasLoadError &&
+                  (url.startsWith('data:') ||
+                      url == 'about:blank' ||
+                      url == _failedUrl)) {
+                return;
+              }
+              setState(() {
+                _isLoading = true;
+                _hasLoadError = false;
+                _lastLoadError = null;
+                _failedUrl = null;
+              });
+            },
+            onPageFinished: (url) {
+              if (_hasLoadError &&
+                  (url.startsWith('data:') ||
+                      url == 'about:blank' ||
+                      url == _failedUrl)) {
+                return;
+              }
+              _pageLoaded();
+            },
+            onWebResourceError: (error) {
+              debugPrint(
+                'WebView error: code=${error.errorCode} '
+                'mainFrame=${error.isForMainFrame} '
+                'desc=${error.description} url=${error.url}',
+              );
+              if (error.isForMainFrame != true) return;
+              if (_isIgnoredWebError(error)) return;
+              _pageFailed(
+                _friendlyWebError(error),
+                error.url,
+              );
+            },
+            onHttpError: (error) {
+              final statusCode = error.response?.statusCode;
+              final uri = error.request?.uri;
+              debugPrint('WebView HTTP error: status=$statusCode url=$uri');
+              if (statusCode == null || statusCode < 500 || uri == null) return;
+              if (!_isMainSiteDocument(uri)) return;
+              _pageFailed('تعذّر تحميل الصفحة (رمز $statusCode).');
+            },
+            onNavigationRequest: _handleNavigation,
+          ),
+        );
+      }
+      _siteRequested = true;
+      await _controller.loadRequest(Uri.parse(AppConfig.websiteUrl));
+    } catch (error) {
+      debugPrint('WebView init failed: $error');
+      _pageFailed('تعذّر تهيئة عارض الموقع.');
+    }
+  }
+
+  bool _isIgnoredWebError(WebResourceError error) {
+    final desc = error.description.toUpperCase();
+    return desc.contains('ERR_ABORTED') ||
+        error.errorCode == -999 ||
+        error.errorCode == -6;
+  }
+
+  String _friendlyWebError(WebResourceError error) {
+    final desc = error.description.toUpperCase();
+    if (desc.contains('ERR_NAME_NOT_RESOLVED')) {
+      return 'تعذّر الوصول إلى عنوان الموقع (خطأ DNS). تحقق من اتصال الإنترنت أو إعدادات DNS.';
+    }
+    if (desc.contains('ERR_INTERNET_DISCONNECTED')) {
+      return 'لا يوجد اتصال بالإنترنت.';
+    }
+    if (desc.contains('ERR_CONNECTION_TIMED_OUT') ||
+        desc.contains('ERR_TIMED_OUT')) {
+      return 'انتهت مهلة الاتصال بالموقع. حاول مرة أخرى.';
+    }
+    if (desc.contains('ERR_CONNECTION_REFUSED') ||
+        desc.contains('ERR_CONNECTION_RESET')) {
+      return 'تعذّر الاتصال بخادم الموقع حالياً.';
+    }
+    return error.description;
+  }
+
+  bool _isSameSiteHost(String host) {
+    final target = AppConfig.websiteHost.toLowerCase();
+    final candidate = host.toLowerCase();
+    return candidate == target ||
+        candidate == 'www.$target' ||
+        'www.$candidate' == target;
+  }
+
+  bool _isMainSiteDocument(Uri uri) {
+    if (!_isSameSiteHost(uri.host)) return false;
+    final path = uri.path.toLowerCase();
+    const assetExtensions = [
+      '.css',
+      '.js',
+      '.png',
+      '.jpg',
+      '.jpeg',
+      '.webp',
+      '.svg',
+      '.gif',
+      '.ico',
+      '.woff',
+      '.woff2',
+      '.ttf',
+      '.map',
+    ];
+    return !assetExtensions.any(path.endsWith);
   }
 
   void _dismissSplashOverlay() {
@@ -177,6 +275,10 @@ class _HomeScreenState extends State<HomeScreen> {
       (result) => result != ConnectivityResult.none,
     );
     if (!connected) {
+      // Do not hide a loaded page or block initial WebView attempt on a
+      // transient false-positive from connectivity_plus.
+      if (_hasEverLoaded) return;
+      if (!_hasLoadError) return;
       setState(() {
         _isOffline = true;
         _isLoading = false;
@@ -184,21 +286,31 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       return;
     }
-    final wasOffline = _isOffline;
-    setState(() => _isOffline = false);
+    final wasOffline = _isOffline || _hasLoadError;
+    if (_isOffline) {
+      setState(() => _isOffline = false);
+    }
     if (wasOffline || !_siteRequested) _loadSite();
   }
 
   NavigationDecision _handleNavigation(NavigationRequest request) {
-    final uri = Uri.tryParse(request.url);
-    if (uri == null) return NavigationDecision.prevent;
+    final rawUrl = request.url.trim();
+    if (rawUrl.isEmpty ||
+        rawUrl == 'about:blank' ||
+        rawUrl.startsWith('#')) {
+      return NavigationDecision.navigate;
+    }
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return NavigationDecision.navigate;
 
-    if (AppConfig.enableExternalDownloads && _isDownloadLink(uri)) {
+    if (AppConfig.enableExternalDownloads &&
+        request.isMainFrame &&
+        _isDownloadLink(uri)) {
       unawaited(_downloadFile(uri));
       return NavigationDecision.prevent;
     }
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      if (uri.host == AppConfig.websiteHost) {
+      if (_isSameSiteHost(uri.host) || !request.isMainFrame) {
         return NavigationDecision.navigate;
       }
       unawaited(_openExternal(uri));
@@ -209,8 +321,9 @@ class _HomeScreenState extends State<HomeScreen> {
         uri.scheme == 'sms' ||
         uri.scheme == 'whatsapp') {
       unawaited(_openExternal(uri));
+      return NavigationDecision.prevent;
     }
-    return NavigationDecision.prevent;
+    return NavigationDecision.navigate;
   }
 
   bool _isDownloadLink(Uri uri) {
@@ -276,16 +389,21 @@ class _HomeScreenState extends State<HomeScreen> {
       _isLoading = false;
       _isOffline = false;
       _hasLoadError = false;
+      _hasEverLoaded = true;
+      _lastLoadError = null;
+      _failedUrl = null;
       _dismissSplashOverlay();
     });
     _updateBackAvailability();
   }
 
-  void _pageFailed() {
+  void _pageFailed([String? reason, String? failedUrl]) {
     if (!mounted) return;
     setState(() {
       _isLoading = false;
       _hasLoadError = true;
+      _lastLoadError = reason;
+      _failedUrl = failedUrl;
       _dismissSplashOverlay();
     });
   }
@@ -301,6 +419,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _isLoading = true;
       _hasLoadError = false;
+      _lastLoadError = null;
+      _failedUrl = null;
     });
     await _controller.loadRequest(Uri.parse(AppConfig.websiteUrl));
   }
@@ -412,7 +532,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (!kIsWeb && _showSplashOverlay && !_isOffline)
                     _SplashOverlay(strings: strings, progress: _progress),
                   if (_isOffline || _hasLoadError)
-                    _ConnectionPanel(strings: strings, onRetry: _retry),
+                    _ConnectionPanel(
+                      strings: strings,
+                      errorDetail: _lastLoadError,
+                      onRetry: _retry,
+                    ),
                 ],
               ),
             ),
@@ -616,17 +740,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _retry() async {
-    final results = await Connectivity().checkConnectivity();
-    final connected = results.any(
-      (result) => result != ConnectivityResult.none,
-    );
     if (!mounted) return;
-    if (connected) {
-      setState(() => _isOffline = false);
-      _loadSite();
-    } else {
-      setState(() => _isOffline = true);
-    }
+    setState(() {
+      _isOffline = false;
+      _hasLoadError = false;
+      _lastLoadError = null;
+      _failedUrl = null;
+    });
+    await _loadSite();
   }
 }
 
@@ -829,10 +950,15 @@ class _SplashOverlay extends StatelessWidget {
 }
 
 class _ConnectionPanel extends StatelessWidget {
-  const _ConnectionPanel({required this.strings, required this.onRetry});
+  const _ConnectionPanel({
+    required this.strings,
+    required this.onRetry,
+    this.errorDetail,
+  });
 
   final AppStrings strings;
   final VoidCallback onRetry;
+  final String? errorDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -872,6 +998,14 @@ class _ConnectionPanel extends StatelessWidget {
                   color: colors.onSurfaceVariant,
                 ),
               ),
+              if (errorDetail != null && errorDetail!.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorDetail!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: onRetry,
