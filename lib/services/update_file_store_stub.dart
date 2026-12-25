@@ -37,7 +37,4 @@ class UpdateFileStore {
 
   Future<bool> installAndroidApk(String path) async =>
       throw UnsupportedError('Android APK installation is unavailable.');
-
-  Future<void> installWindowsFile(String path) async =>
-      throw UnsupportedError('Windows installation is unavailable.');
 }

@@ -313,17 +313,4 @@ class UpdateFileStore {
     }
     return true;
   }
-
-  Future<void> installWindowsFile(String path) async {
-    final extension = path.toLowerCase();
-    if (extension.endsWith('.exe')) {
-      await Process.start(path, [], mode: ProcessStartMode.detached);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      exit(0);
-    }
-    final result = await OpenFilex.open(path);
-    if (result.type != ResultType.done) {
-      throw FileSystemException(result.message, path);
-    }
-  }
 }

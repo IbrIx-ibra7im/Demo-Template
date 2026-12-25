@@ -343,7 +343,6 @@ class UpdateService {
     }
     final platformName = switch (_currentPlatform()) {
       _UpdatePlatform.android => 'Android',
-      _UpdatePlatform.windows => 'Windows',
       _UpdatePlatform.web => 'Web',
       _UpdatePlatform.other => 'هذا الجهاز',
     };
@@ -417,7 +416,6 @@ class UpdateService {
     final platform = _currentPlatform();
     final manifestKey = switch (platform) {
       _UpdatePlatform.android => 'apkUrl',
-      _UpdatePlatform.windows => 'windowsUrl',
       _UpdatePlatform.web => null,
       _UpdatePlatform.other => null,
     };
@@ -435,16 +433,12 @@ class UpdateService {
     if (platform == _UpdatePlatform.android && manifest != null) {
       return false;
     }
-    if (platform == _UpdatePlatform.web && manifest != null) {
-      for (final key in ['windowsUrl', 'apkUrl']) {
-        if (manifest[key] != null) {
-          try {
-            _githubReleaseAssetUri(manifest[key], key);
-            return true;
-          } on FormatException {
-            continue;
-          }
-        }
+    if (platform == _UpdatePlatform.web && manifest != null && manifest['apkUrl'] != null) {
+      try {
+        _githubReleaseAssetUri(manifest['apkUrl'], 'apkUrl');
+        return true;
+      } on FormatException {
+        // Ignore invalid manifest URL on web fallback.
       }
     }
     return _selectAsset(_assets(release), platform) != null;
@@ -545,44 +539,25 @@ class UpdateService {
         }
         notes = rawNotes.cast<String>();
       }
-      for (final key in ['sha256', 'windowsSha256']) {
-        final value = manifest[key];
-        if (value != null &&
-            (value is! String || !_sha256Pattern.hasMatch(value))) {
-          throw FormatException('$key يجب أن تحتوي بصمة SHA-256 صالحة.');
-        }
+      final shaValue = manifest['sha256'];
+      if (shaValue != null &&
+          (shaValue is! String || !_sha256Pattern.hasMatch(shaValue))) {
+        throw const FormatException('sha256 يجب أن تحتوي بصمة SHA-256 صالحة.');
       }
-      for (final key in ['apkUrl', 'windowsUrl']) {
-        if (manifest[key] != null) {
-          _githubReleaseAssetUri(manifest[key], key);
-        }
+      if (manifest['apkUrl'] != null) {
+        _githubReleaseAssetUri(manifest['apkUrl'], 'apkUrl');
       }
       final selectedAsset = _selectAsset(assets, platform);
       final selectedName =
           _optionalString(selectedAsset?['name'])?.toLowerCase() ?? '';
-      final isWindowsAsset =
-          platform == _UpdatePlatform.windows ||
-          (platform == _UpdatePlatform.web &&
-              ['.exe', '.zip', '.msi'].any(selectedName.endsWith));
       final isApkAsset =
           platform == _UpdatePlatform.android ||
           (platform == _UpdatePlatform.web && selectedName.endsWith('.apk'));
-      final platformUrl = isWindowsAsset
-          ? manifest['windowsUrl']
-          : isApkAsset
-          ? manifest['apkUrl']
-          : null;
+      final platformUrl = isApkAsset ? manifest['apkUrl'] : null;
       if (platformUrl != null) {
-        manifestDownloadUrl = _githubReleaseAssetUri(
-          platformUrl,
-          isWindowsAsset ? 'windowsUrl' : 'apkUrl',
-        );
+        manifestDownloadUrl = _githubReleaseAssetUri(platformUrl, 'apkUrl');
       }
-      manifestHash = isWindowsAsset
-          ? _optionalString(manifest['windowsSha256'])
-          : isApkAsset
-          ? _optionalString(manifest['sha256'])
-          : null;
+      manifestHash = isApkAsset ? _optionalString(manifest['sha256']) : null;
       title = _optionalString(manifest['title']) ?? title;
       description = _optionalString(manifest['description']) ?? description;
     }
@@ -815,8 +790,6 @@ class UpdateService {
           return InstallResult.permissionRequired;
         }
         await downloader.installAndroidApk(filePath);
-      } else if (_currentPlatform() == _UpdatePlatform.windows) {
-        await downloader.installWindowsFile(filePath);
       } else {
         throw UnsupportedError('Updates are not supported on this platform.');
       }
@@ -886,7 +859,6 @@ class UpdateService {
     if (kIsWeb) return _UpdatePlatform.web;
     return switch (defaultTargetPlatform) {
       TargetPlatform.android => _UpdatePlatform.android,
-      TargetPlatform.windows => _UpdatePlatform.windows,
       _ => _UpdatePlatform.other,
     };
   }
@@ -968,13 +940,6 @@ class UpdateService {
         (_optionalString(asset['name']) ?? '').toLowerCase().endsWith(value);
     if (platform == _UpdatePlatform.android) {
       return files.where((asset) => extension(asset, '.apk')).firstOrNull;
-    }
-    if (platform == _UpdatePlatform.windows) {
-      for (final ext in ['.exe', '.zip', '.msi']) {
-        final match = files.where((asset) => extension(asset, ext)).firstOrNull;
-        if (match != null) return match;
-      }
-      return null;
     }
     return files.firstOrNull;
   }
@@ -1064,7 +1029,7 @@ Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
   }
 }
 
-enum _UpdatePlatform { android, windows, other, web }
+enum _UpdatePlatform { android, other, web }
 
 class _ReleasePayload {
   const _ReleasePayload({required this.release, required this.manifest});
@@ -1152,7 +1117,4 @@ class UpdateDownloader {
       _store.openAndroidInstallSettings();
 
   Future<bool> installAndroidApk(String path) => _store.installAndroidApk(path);
-
-  Future<void> installWindowsFile(String path) =>
-      _store.installWindowsFile(path);
 }

@@ -62,19 +62,14 @@ def merge_manifest(args: argparse.Namespace) -> None:
             "forceUpdate": force_update == "true",
             "title": f"IBRIX {version}",
             "description": f"تحديث IBRIX للإصدار {version}",
+            "apkUrl": args.asset_url,
+            "sha256": args.sha256.lower(),
         }
     )
     if notes:
         manifest["releaseNotes"] = notes
     else:
         manifest.setdefault("releaseNotes", [])
-
-    if args.platform == "android":
-        manifest["apkUrl"] = args.asset_url
-        manifest["sha256"] = args.sha256.lower()
-    else:
-        manifest["windowsUrl"] = args.asset_url
-        manifest["windowsSha256"] = args.sha256.lower()
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +85,7 @@ def main() -> None:
     code_parser = commands.add_parser("version-code")
     code_parser.add_argument("version")
     merge_parser = commands.add_parser("merge")
-    merge_parser.add_argument("--platform", choices=("android", "windows"), required=True)
+    merge_parser.add_argument("--platform", choices=("android",), default="android")
     merge_parser.add_argument("--version", required=True)
     merge_parser.add_argument("--tag", required=True)
     merge_parser.add_argument("--owner", required=True)
