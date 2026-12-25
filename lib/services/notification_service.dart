@@ -117,7 +117,7 @@ class NotificationService {
   NotificationService._();
 
   static final NotificationService instance = NotificationService._();
-  static const _channel = MethodChannel('com.ibrix.app/notifications');
+  static const _channel = MethodChannel(AppConfig.notificationsMethodChannel);
 
   static const enabledKey = 'github_notifications_enabled_v1';
   static const readIdsKey = 'github_notifications_read_ids_v1';

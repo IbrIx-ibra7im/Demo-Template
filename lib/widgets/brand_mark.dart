@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
+
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 58, this.showWordmark = true});
 
@@ -16,11 +18,14 @@ class BrandMark extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2DD4BF), Color(0xFF159BBA)],
+          colors: [
+            AppConfig.brandGradientStart,
+            AppConfig.brandGradientEnd,
+          ],
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF24C7B4).withValues(alpha: .25),
+            color: AppConfig.brandShadowColor.withValues(alpha: .25),
             blurRadius: size * .3,
             offset: Offset(0, size * .08),
           ),
@@ -28,7 +33,7 @@ class BrandMark extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          'I',
+          AppConfig.appBadgeLetter,
           style: TextStyle(
             fontSize: size * .64,
             height: 1,
@@ -45,7 +50,7 @@ class BrandMark extends StatelessWidget {
         mark,
         const SizedBox(width: 12),
         Text(
-          'IBRIX',
+          AppConfig.appName,
           style: TextStyle(
             fontSize: size * .36,
             letterSpacing: 2.4,

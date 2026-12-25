@@ -12,7 +12,7 @@ typedef FileProgressCallback =
     void Function(int receivedBytes, int totalBytes, double bytesPerSecond);
 
 class UpdateFileStore {
-  static const _androidChannel = MethodChannel('com.ibrix.app/update');
+  static const _androidChannel = MethodChannel(AppConfig.updateMethodChannel);
   final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: AppConfig.downloadConnectTimeout,

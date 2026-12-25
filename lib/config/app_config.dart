@@ -1,15 +1,60 @@
-/// ملف الإعدادات المركزي لتطبيق IBRIX.
+import 'package:flutter/material.dart';
+
+/// ============================================================================
+/// لوحة التحكم المركزية لتطبيق Template (White-Label AppConfig)
+/// ============================================================================
 ///
-/// لتغيير مستودع GitHub أو الموقع أو ملفات التحديث والإشعارات،
-/// عدّل القيم في هذا الملف فقط دون الحاجة لتعديل أي ملف آخر في التطبيق.
+/// عدّل القيم في هذا الملف فقط لتحويل التطبيق إلى أي تطبيق آخر بالكامل
+/// (الاسم، الوصف، الموقع، المستودع، الألوان، الخط، بيانات المطوّر، والميزات)
+/// دون الحاجة لتعديل أي شاشة أو خدمة داخل `lib/`.
+///
+/// ملاحظة لتغيير الهوية على مستوى نظام Android نفسه (عند إصدار تطبيق مستقل):
+/// 1) `applicationId` و `namespace` في `android/app/build.gradle.kts`
+/// 2) اسم التطبيق `android:label` في `android/app/src/main/AndroidManifest.xml`
+/// 3) أيقونة التطبيق في `android/app/src/main/res/drawable/ic_launcher.xml`
+///    و `android/app/src/main/res/mipmap-*`
 class AppConfig {
   const AppConfig._();
 
   // ===========================================================================
-  // 1) إعدادات مستودع GitHub — عدّل رابط المستودع هنا فقط
+  // 1) هوية التطبيق والنصوص الأساسية
   // ===========================================================================
 
-  /// رابط المستودع الكامل (يدعم صيغة .git أو بدونها)
+  /// اسم التطبيق الظاهر في الواجهة والمشاركة والرسائل
+  static const String appName = 'IBRIX';
+
+  /// الحرف الظاهر داخل شعار التطبيق المربّع (BrandMark)
+  static String get appBadgeLetter =>
+      appName.trim().isEmpty ? 'A' : appName.trim()[0].toUpperCase();
+
+  /// عبارة تعريفية قصيرة أسفل الشعار في شاشة الإعدادات
+  static const String appTagline = 'تجربتك للبرامج والتطبيقات';
+
+  /// وصف صفحة «حول التطبيق» وبطاقة المعلومات في القائمة الجانبية
+  static const String aboutDescription =
+      'IBRIX منصة لاستعراض برامج سطح المكتب وتطبيقات أندرويد، والتعرّف على مميزاتها والوصول إلى روابط التحميل.';
+
+  /// نص صفحة «سياسة الخصوصية»
+  static const String privacyDescription =
+      'يعرض التطبيق موقع IBRIX داخل WebView. لا يجمع التطبيق معلومات شخصية ولا يستخدم أدوات تحليل أو تتبع. قد يعالج الموقع البيانات وفق سياسة الخصوصية الخاصة به، كما قد تسجل خدمة الاستضافة معلومات تقنية أساسية لتقديم الموقع.';
+
+  /// نص رسالة «مشاركة التطبيق»
+  static String get shareMessage => 'اكتشف $appName: $websiteUrl';
+
+  /// النص الظاهر أثناء شريط تحميل البيانات عند فتح التطبيق
+  static const String loadingMessage = 'جارٍ تحميل البيانات...';
+
+  // ===========================================================================
+  // 2) الموقع الإلكتروني ومستودع GitHub (عدّل هنا لتغيير الربط بالكامل)
+  // ===========================================================================
+
+  /// رابط الموقع الرئيسي الذي يُعرض داخل WebView ويُستخدم في المشاركة
+  static const String websiteUrl = 'https://ibrix-ibra7im.github.io/';
+
+  /// رابط زر «تقييم التطبيق» (ضع رابط المتجر عند توفره، أو اتركه مطابقاً للموقع)
+  static const String rateUrl = websiteUrl;
+
+  /// رابط مستودع GitHub الكامل (يدعم صيغة .git أو بدونها)
   static const String repositoryUrl =
       'https://github.com/IbrIx-ibra7im/Demo-Template.git';
 
@@ -22,18 +67,71 @@ class AppConfig {
   /// اسم ملف الإشعارات داخل المستودع
   static const String notificationsFileName = 'notifications.json';
 
-  // ===========================================================================
-  // 2) إعدادات الموقع والهوية
-  // ===========================================================================
-
-  /// رابط الموقع المعروض داخل التطبيق والمشاركة والتقييم
-  static const String websiteUrl = 'https://ibrix-ibra7im.github.io/';
-
-  /// اسم المعرّف (User-Agent) المستخدم في طلبات الشبكة
+  /// معرّف (User-Agent) المستخدم في طلبات الشبكة
   static const String userAgent = 'IBRIX-App-Updater';
 
   // ===========================================================================
-  // 3) إعدادات المهلة والتحديث الدوري والكاش
+  // 3) بيانات المصمّم / المطوّر
+  // ===========================================================================
+
+  /// اسم المصمّم أو المطوّر الظاهر في القائمة الجانبية وصفحات المعلومات
+  static const String designerName = 'إبراهيم أسامة إبراهيم';
+
+  /// المسمّى الظاهر أسفل الاسم
+  static const String designerRole = 'مصمم الموقع';
+
+  /// مسار الصورة الشخصية داخل `assets/` (اتركه فارغاً '' لعرض أيقونة بديلة)
+  static const String designerAvatarAsset =
+      'assets/images/ibrahim_osama_ibrahim.jpeg';
+
+  // ===========================================================================
+  // 4) الألوان والخطوط (الهوية البصرية للتطبيق بالكامل)
+  // ===========================================================================
+
+  /// اسم عائلة الخط المسجّلة في `pubspec.yaml`
+  static const String fontFamily = 'Tajawal';
+
+  /// اللون الأساسي (العناوين، الأزرار الرئيسية، ترويسة القائمة)
+  static const Color primaryColor = Color(0xFF172B4D);
+
+  /// اللون الثانوي (المؤشرات، شريط التحميل، الشارات النشطة)
+  static const Color secondaryColor = Color(0xFF14B8A6);
+
+  /// درجة داكنة من اللون الثانوي (الأيقونات والروابط الثانوية)
+  static const Color secondaryDarkColor = Color(0xFF0F766E);
+
+  /// لون المنتصف في التدرجات اللونية
+  static const Color headerGradientMidColor = Color(0xFF137A96);
+
+  /// لون خلفية الشاشات
+  static const Color surfaceColor = Color(0xFFF6F8FB);
+
+  /// لون الحدود والفواصل الناعمة
+  static const Color borderColor = Color(0xFFE4E9F1);
+
+  /// لون شارة الإشعارات غير المقروءة
+  static const Color unreadBadgeColor = Color(0xFFEF4444);
+
+  /// ألوان الشعار (BrandMark)
+  static const Color brandGradientStart = Color(0xFF2DD4BF);
+  static const Color brandGradientEnd = Color(0xFF159BBA);
+  static const Color brandShadowColor = Color(0xFF24C7B4);
+
+  // ===========================================================================
+  // 5) تفعيل / تعطيل الميزات (Feature Flags)
+  // ===========================================================================
+
+  /// تفعيل نظام التحديثات من GitHub Releases
+  static const bool enableUpdates = true;
+
+  /// تفعيل نظام الإشعارات من ملف notifications.json على GitHub
+  static const bool enableNotifications = true;
+
+  /// تفعيل اعتراض وتنزيل الملفات (.apk, .pdf, .zip...) من داخل WebView
+  static const bool enableExternalDownloads = true;
+
+  // ===========================================================================
+  // 6) إعدادات المهلة والكاش وقنوات النظام
   // ===========================================================================
 
   static const Duration requestTimeout = Duration(seconds: 15);
@@ -42,8 +140,14 @@ class AppConfig {
   static const Duration downloadReceiveTimeout = Duration(seconds: 30);
   static const Duration notificationsCheckInterval = Duration(minutes: 15);
 
+  /// قنوات الربط مع Android (MainActivity.kt) — لا تعدّلها إلا مع تعديل Kotlin
+  static const String downloadsMethodChannel = 'ibrix/downloads';
+  static const String updateMethodChannel = 'com.ibrix.app/update';
+  static const String notificationsMethodChannel =
+      'com.ibrix.app/notifications';
+
   // ===========================================================================
-  // 4) روابط مشتقّة تلقائياً (لا حاجة لتعديلها)
+  // 7) روابط مشتقّة تلقائياً (لا حاجة لتعديلها)
   // ===========================================================================
 
   static final ({String owner, String repository}) _parsedRepository =
@@ -97,7 +201,9 @@ class AppConfig {
     }
     final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
     if (segments.length < 2) {
-      throw FormatException('يجب أن يحتوي الرابط على اسم المالك والمستودع: $url');
+      throw FormatException(
+        'يجب أن يحتوي الرابط على اسم المالك والمستودع: $url',
+      );
     }
     final owner = segments[0];
     final repo = segments[1].endsWith('.git')

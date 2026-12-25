@@ -257,7 +257,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 (item) => ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.history_rounded),
-                  title: Text(item['title']?.toString() ?? 'IBRIX'),
+                  title: Text(item['title']?.toString() ?? AppConfig.appName),
                   subtitle: Text(
                     '${item['tagName'] ?? ''}  ${item['publishedAt'] ?? ''}',
                   ),

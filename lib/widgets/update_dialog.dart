@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
 import '../services/update_service.dart';
 
 class UpdateDialog extends StatefulWidget {
@@ -271,7 +272,7 @@ class _UpdateDialogState extends State<UpdateDialog>
         Text(
           info.description.isNotEmpty
               ? info.description
-              : 'يتوفر إصدار جديد من تطبيق IBRIX.',
+              : 'يتوفر إصدار جديد من تطبيق ${AppConfig.appName}.',
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 12),

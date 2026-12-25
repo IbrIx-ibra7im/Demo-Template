@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config/app_config.dart';
 import '../services/notification_service.dart';
 
 enum _NotificationFilter { all, unread, updates }
@@ -419,7 +420,7 @@ class _SummaryBanner extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF172B4D), Color(0xFF157A96)],
+          colors: [AppConfig.primaryColor, AppConfig.headerGradientMidColor],
         ),
         borderRadius: BorderRadius.circular(20),
       ),
@@ -542,7 +543,7 @@ class _NotificationCard extends StatelessWidget {
                                 width: 9,
                                 height: 9,
                                 decoration: const BoxDecoration(
-                                  color: Color(0xFF14B8A6),
+                                  color: AppConfig.secondaryColor,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -592,7 +593,7 @@ class _NotificationCard extends StatelessWidget {
                   Text(
                     'عرض التفاصيل',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF0F766E),
+                      color: AppConfig.secondaryDarkColor,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -600,7 +601,7 @@ class _NotificationCard extends StatelessWidget {
                   const Icon(
                     Icons.chevron_left_rounded,
                     size: 18,
-                    color: Color(0xFF0F766E),
+                    color: AppConfig.secondaryDarkColor,
                   ),
                 ],
               ),
@@ -629,7 +630,7 @@ class _TypePill extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: 'Tajawal',
+          fontFamily: AppConfig.fontFamily,
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
           color: color,
@@ -646,7 +647,7 @@ class _TypePill extends StatelessWidget {
   return switch (type) {
     AppNotificationType.update => (
       icon: Icons.system_update_alt_rounded,
-      tint: const Color(0xFF0F766E),
+      tint: AppConfig.secondaryDarkColor,
       label: 'تحديث',
     ),
     AppNotificationType.warning => (

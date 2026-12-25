@@ -37,14 +37,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _share() async {
     await SharePlus.instance.share(
-      ShareParams(
-        text: 'اكتشف منصة IBRIX للبرامج والتطبيقات: ${AppConfig.websiteUrl}',
-      ),
+      ShareParams(text: AppConfig.shareMessage),
     );
   }
 
   Future<void> _rate() async {
-    final uri = Uri.parse(AppConfig.websiteUrl);
+    final uri = Uri.parse(AppConfig.rateUrl);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -75,60 +73,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              'تجربتك للبرامج والتطبيقات',
+              strings.appTagline,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
           const SizedBox(height: 24),
-          _SectionLabel(title: strings.notifications),
-          Card(
-            child: Column(
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: NotificationService.instance.enabledNotifier,
-                  builder: (context, enabled, _) => SwitchListTile(
-                    secondary: const Icon(Icons.notifications_active_outlined),
-                    title: const Text('تفعيل إشعارات التطبيق'),
-                    subtitle: const Text('استقبال التنبيهات المرسلة من GitHub'),
-                    value: enabled,
-                    onChanged: NotificationService.instance.setEnabled,
+          if (AppConfig.enableNotifications) ...[
+            _SectionLabel(title: strings.notifications),
+            Card(
+              child: Column(
+                children: [
+                  ValueListenableBuilder<bool>(
+                    valueListenable:
+                        NotificationService.instance.enabledNotifier,
+                    builder: (context, enabled, _) => SwitchListTile(
+                      secondary: const Icon(
+                        Icons.notifications_active_outlined,
+                      ),
+                      title: const Text('تفعيل إشعارات التطبيق'),
+                      subtitle: const Text(
+                        'استقبال التنبيهات المرسلة من GitHub',
+                      ),
+                      value: enabled,
+                      onChanged: NotificationService.instance.setEnabled,
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 56),
-                ValueListenableBuilder<int>(
-                  valueListenable:
-                      NotificationService.instance.unreadCountNotifier,
-                  builder: (context, unread, _) => ListTile(
-                    leading: const Icon(Icons.inbox_outlined),
-                    title: const Text('عرض الإشعارات'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (unread > 0)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 6),
-                            child: Text(
-                              '$unread غير مقروء',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w600,
+                  const Divider(height: 1, indent: 56),
+                  ValueListenableBuilder<int>(
+                    valueListenable:
+                        NotificationService.instance.unreadCountNotifier,
+                    builder: (context, unread, _) => ListTile(
+                      leading: const Icon(Icons.inbox_outlined),
+                      title: const Text('عرض الإشعارات'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (unread > 0)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 6),
+                              child: Text(
+                                '$unread غير مقروء',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        const Icon(Icons.chevron_left_rounded),
-                      ],
-                    ),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const NotificationsScreen(),
+                          const Icon(Icons.chevron_left_rounded),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const NotificationsScreen(),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
+          ],
           _SectionLabel(title: strings.appName),
           Card(
             child: Column(
@@ -172,44 +177,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          const _SectionLabel(title: 'التحديثات'),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.system_update_alt_rounded),
-                  title: const Text('الإصدار الحالي'),
-                  subtitle: Text(_version),
-                  trailing: TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const UpdateScreen(),
+          if (AppConfig.enableUpdates) ...[
+            const SizedBox(height: 20),
+            const _SectionLabel(title: 'التحديثات'),
+            Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.system_update_alt_rounded),
+                    title: const Text('الإصدار الحالي'),
+                    subtitle: Text(_version),
+                    trailing: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const UpdateScreen(),
+                        ),
                       ),
+                      child: const Text('التفاصيل'),
                     ),
-                    child: const Text('التفاصيل'),
                   ),
-                ),
-                const Divider(height: 1, indent: 56),
-                ValueListenableBuilder<bool>(
-                  valueListenable: UpdateService.autoCheckEnabledNotifier,
-                  builder: (context, enabled, _) => SwitchListTile(
-                    secondary: const Icon(Icons.autorenew_rounded),
-                    title: const Text('الفحص التلقائي عند التشغيل'),
-                    value: enabled,
-                    onChanged: UpdateService.instance.setAutoCheckEnabled,
+                  const Divider(height: 1, indent: 56),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: UpdateService.autoCheckEnabledNotifier,
+                    builder: (context, enabled, _) => SwitchListTile(
+                      secondary: const Icon(Icons.autorenew_rounded),
+                      title: const Text('الفحص التلقائي عند التشغيل'),
+                      value: enabled,
+                      onChanged: UpdateService.instance.setAutoCheckEnabled,
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.search_rounded),
-                  title: const Text('فحص التحديثات الآن'),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => checkUpdate(context, manual: true),
-                ),
-              ],
+                  const Divider(height: 1, indent: 56),
+                  ListTile(
+                    leading: const Icon(Icons.search_rounded),
+                    title: const Text('فحص التحديثات الآن'),
+                    trailing: const Icon(Icons.chevron_left_rounded),
+                    onTap: () => checkUpdate(context, manual: true),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 18),
           Center(
             child: Text(

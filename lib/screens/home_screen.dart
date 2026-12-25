@@ -25,7 +25,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _downloadChannel = MethodChannel('ibrix/downloads');
+  static const _downloadChannel = MethodChannel(AppConfig.downloadsMethodChannel);
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final WebViewController _controller;
@@ -47,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!kIsWeb) {
       _controller
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(const Color(0xFFF7F9FC))
+        ..setBackgroundColor(AppConfig.surfaceColor)
         ..setNavigationDelegate(
           NavigationDelegate(
             onProgress: (progress) {
@@ -77,15 +77,20 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadAppVersion();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (UpdateService.autoCheckEnabledNotifier.value) {
+      if (AppConfig.enableUpdates &&
+          UpdateService.autoCheckEnabledNotifier.value) {
         checkUpdate(context);
       }
-      unawaited(_checkNotifications());
+      if (AppConfig.enableNotifications) {
+        unawaited(_checkNotifications());
+      }
     });
-    _notificationsTimer = Timer.periodic(
-      AppConfig.notificationsCheckInterval,
-      (_) => unawaited(_checkNotifications()),
-    );
+    if (AppConfig.enableNotifications) {
+      _notificationsTimer = Timer.periodic(
+        AppConfig.notificationsCheckInterval,
+        (_) => unawaited(_checkNotifications()),
+      );
+    }
   }
 
   Future<void> _loadAppVersion() async {
@@ -155,7 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final uri = Uri.tryParse(request.url);
     if (uri == null) return NavigationDecision.prevent;
 
-    if (_isDownloadLink(uri)) {
+    if (AppConfig.enableExternalDownloads && _isDownloadLink(uri)) {
       unawaited(_downloadFile(uri));
       return NavigationDecision.prevent;
     }
@@ -332,23 +337,24 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           actions: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: Center(
-                child: ValueListenableBuilder<int>(
-                  valueListenable:
-                      NotificationService.instance.unreadCountNotifier,
-                  builder: (context, unread, _) => _NavIconButton(
-                    tooltip: strings.notifications,
-                    icon: unread > 0
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_outlined,
-                    badgeCount: unread,
-                    onPressed: _openNotifications,
+            if (AppConfig.enableNotifications)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 12),
+                child: Center(
+                  child: ValueListenableBuilder<int>(
+                    valueListenable:
+                        NotificationService.instance.unreadCountNotifier,
+                    builder: (context, unread, _) => _NavIconButton(
+                      tooltip: strings.notifications,
+                      icon: unread > 0
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_outlined,
+                      badgeCount: unread,
+                      onPressed: _openNotifications,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
         body: Column(
@@ -390,7 +396,11 @@ class _HomeScreenState extends State<HomeScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
-                colors: [Color(0xFF172B4D), Color(0xFF137A96), Color(0xFF14B8A6)],
+                colors: [
+                  AppConfig.primaryColor,
+                  AppConfig.headerGradientMidColor,
+                  AppConfig.secondaryColor,
+                ],
               ),
             ),
             child: SafeArea(
@@ -415,12 +425,22 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ],
                           ),
-                          child: const CircleAvatar(
-                            radius: 34,
-                            backgroundImage: AssetImage(
-                              'assets/images/ibrahim_osama_ibrahim.jpeg',
-                            ),
-                          ),
+                          child: AppConfig.designerAvatarAsset.isNotEmpty
+                              ? const CircleAvatar(
+                                  radius: 34,
+                                  backgroundImage: AssetImage(
+                                    AppConfig.designerAvatarAsset,
+                                  ),
+                                )
+                              : const CircleAvatar(
+                                  radius: 34,
+                                  backgroundColor: AppConfig.surfaceColor,
+                                  child: Icon(
+                                    Icons.person_rounded,
+                                    size: 34,
+                                    color: AppConfig.primaryColor,
+                                  ),
+                                ),
                         ),
                         const Spacer(),
                         IconButton(
@@ -471,9 +491,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF6F8FB),
+                    color: AppConfig.surfaceColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE4E9F1)),
+                    border: Border.all(color: AppConfig.borderColor),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -489,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         AppConfig.websiteHost,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: const Color(0xFF0F766E),
+                          color: AppConfig.secondaryDarkColor,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -515,48 +535,50 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-                ValueListenableBuilder<int>(
-                  valueListenable:
-                      NotificationService.instance.unreadCountNotifier,
-                  builder: (context, unread, _) => _DrawerMenuTile(
-                    icon: unread > 0
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_outlined,
-                    title: strings.notifications,
-                    subtitle: unread > 0
-                        ? 'لديك $unread إشعار غير مقروء'
-                        : 'استعراض التنبيهات والأخبار',
-                    trailing: unread > 0
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEF4444),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              unread > 9 ? '9+' : '$unread',
-                              style: const TextStyle(
-                                fontFamily: 'Tajawal',
-                                fontSize: 12,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
+                if (AppConfig.enableNotifications) ...[
+                  ValueListenableBuilder<int>(
+                    valueListenable:
+                        NotificationService.instance.unreadCountNotifier,
+                    builder: (context, unread, _) => _DrawerMenuTile(
+                      icon: unread > 0
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_outlined,
+                      title: strings.notifications,
+                      subtitle: unread > 0
+                          ? 'لديك $unread إشعار غير مقروء'
+                          : 'استعراض التنبيهات والأخبار',
+                      trailing: unread > 0
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
                               ),
+                              decoration: BoxDecoration(
+                                color: AppConfig.unreadBadgeColor,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                unread > 9 ? '9+' : '$unread',
+                                style: const TextStyle(
+                                  fontFamily: AppConfig.fontFamily,
+                                  fontSize: 12,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
+                          : const Icon(
+                              Icons.chevron_left_rounded,
+                              color: Color(0xFF94A3B8),
                             ),
-                          )
-                        : const Icon(
-                            Icons.chevron_left_rounded,
-                            color: Color(0xFF94A3B8),
-                          ),
-                    onTap: () {
-                      _scaffoldKey.currentState?.closeDrawer();
-                      _openNotifications();
-                    },
+                      onTap: () {
+                        _scaffoldKey.currentState?.closeDrawer();
+                        _openNotifications();
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
+                  const SizedBox(height: 6),
+                ],
                 _DrawerMenuTile(
                   icon: Icons.settings_outlined,
                   title: strings.settings,
@@ -646,7 +668,7 @@ class _NavIconButton extends StatelessWidget {
           padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
             backgroundColor: const Color(0xFFF1F5F9),
-            foregroundColor: const Color(0xFF172B4D),
+            foregroundColor: AppConfig.primaryColor,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -665,7 +687,7 @@ class _NavIconButton extends StatelessWidget {
                 ),
                 constraints: const BoxConstraints(minWidth: 18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEF4444),
+                  color: AppConfig.unreadBadgeColor,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: Colors.white, width: 1.5),
                 ),
@@ -673,7 +695,7 @@ class _NavIconButton extends StatelessWidget {
                   badgeCount > 9 ? '9+' : '$badgeCount',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontFamily: 'Tajawal',
+                    fontFamily: AppConfig.fontFamily,
                     fontSize: 10.5,
                     height: 1.1,
                     fontWeight: FontWeight.w800,
@@ -723,7 +745,11 @@ class _DrawerMenuTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFCCFBF1)),
                 ),
-                child: Icon(icon, color: const Color(0xFF0F766E), size: 21),
+                child: Icon(
+                  icon,
+                  color: AppConfig.secondaryDarkColor,
+                  size: 21,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -777,7 +803,7 @@ class _SplashOverlay extends StatelessWidget {
                     minHeight: 7,
                     backgroundColor: const Color(0xFFE2E8F0),
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF14B8A6),
+                      AppConfig.secondaryColor,
                     ),
                   ),
                 ),
@@ -795,7 +821,7 @@ class _SplashOverlay extends StatelessWidget {
                 Text(
                   '$progress%',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF0F766E),
+                    color: AppConfig.secondaryDarkColor,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

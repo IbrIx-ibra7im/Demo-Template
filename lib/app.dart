@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'config/app_config.dart';
 import 'screens/home_screen.dart';
-
-const _brandBlue = Color(0xFF172B4D);
-const _brandTeal = Color(0xFF14B8A6);
-const _surfaceColor = Color(0xFFF6F8FB);
-const _borderColor = Color(0xFFE4E9F1);
 
 class IbrixApp extends StatelessWidget {
   const IbrixApp({super.key, this.preferences});
@@ -17,7 +13,7 @@ class IbrixApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const strings = AppStrings();
     return MaterialApp(
-      title: 'IBRIX',
+      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       themeMode: ThemeMode.light,
@@ -32,40 +28,46 @@ class IbrixApp extends StatelessWidget {
 }
 
 ThemeData _buildTheme() {
+  const primary = AppConfig.primaryColor;
+  const secondary = AppConfig.secondaryColor;
+  const surface = AppConfig.surfaceColor;
+  const border = AppConfig.borderColor;
+  const font = AppConfig.fontFamily;
+
   final scheme = ColorScheme.fromSeed(
-    seedColor: _brandTeal,
+    seedColor: secondary,
     brightness: Brightness.light,
-    primary: _brandBlue,
-    secondary: _brandTeal,
-    surface: _surfaceColor,
+    primary: primary,
+    secondary: secondary,
+    surface: surface,
   );
   final baseText = ThemeData(
     brightness: Brightness.light,
-    fontFamily: 'Tajawal',
+    fontFamily: font,
   ).textTheme;
   final textTheme = baseText
       .copyWith(
         headlineSmall: baseText.headlineSmall?.copyWith(
           fontWeight: FontWeight.w800,
-          color: _brandBlue,
+          color: primary,
           height: 1.35,
         ),
         titleLarge: baseText.titleLarge?.copyWith(
           fontWeight: FontWeight.w800,
           fontSize: 20,
-          color: _brandBlue,
+          color: primary,
           height: 1.35,
         ),
         titleMedium: baseText.titleMedium?.copyWith(
           fontWeight: FontWeight.w700,
           fontSize: 16,
-          color: _brandBlue,
+          color: primary,
           height: 1.35,
         ),
         titleSmall: baseText.titleSmall?.copyWith(
           fontWeight: FontWeight.w700,
           fontSize: 14,
-          color: _brandBlue,
+          color: primary,
           height: 1.35,
         ),
         bodyLarge: baseText.bodyLarge?.copyWith(
@@ -95,31 +97,31 @@ ThemeData _buildTheme() {
           fontSize: 12,
         ),
       )
-      .apply(fontFamily: 'Tajawal');
+      .apply(fontFamily: font);
 
   return ThemeData(
     useMaterial3: true,
-    fontFamily: 'Tajawal',
+    fontFamily: font,
     colorScheme: scheme,
     textTheme: textTheme,
-    scaffoldBackgroundColor: _surfaceColor,
-    appBarTheme: AppBarTheme(
+    scaffoldBackgroundColor: surface,
+    appBarTheme: const AppBarTheme(
       backgroundColor: Colors.white,
-      foregroundColor: _brandBlue,
+      foregroundColor: primary,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 1,
-      shadowColor: const Color(0x140F172A),
+      shadowColor: Color(0x140F172A),
       centerTitle: false,
       toolbarHeight: 64,
-      shape: const Border(bottom: BorderSide(color: _borderColor, width: 1)),
-      titleTextStyle: const TextStyle(
-        fontFamily: 'Tajawal',
+      shape: Border(bottom: BorderSide(color: border, width: 1)),
+      titleTextStyle: TextStyle(
+        fontFamily: font,
         fontSize: 19,
         fontWeight: FontWeight.w800,
-        color: _brandBlue,
+        color: primary,
       ),
-      iconTheme: const IconThemeData(color: _brandBlue, size: 22),
+      iconTheme: IconThemeData(color: primary, size: 22),
     ),
     drawerTheme: const DrawerThemeData(
       backgroundColor: Colors.white,
@@ -135,13 +137,13 @@ ThemeData _buildTheme() {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: _borderColor, width: 1),
+        side: const BorderSide(color: border, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         textStyle: const TextStyle(
-          fontFamily: 'Tajawal',
+          fontFamily: font,
           fontWeight: FontWeight.w700,
           fontSize: 14,
         ),
@@ -152,7 +154,7 @@ ThemeData _buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         textStyle: const TextStyle(
-          fontFamily: 'Tajawal',
+          fontFamily: font,
           fontWeight: FontWeight.w700,
           fontSize: 14,
         ),
@@ -162,9 +164,9 @@ ThemeData _buildTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: _brandBlue,
+      backgroundColor: primary,
       contentTextStyle: const TextStyle(
-        fontFamily: 'Tajawal',
+        fontFamily: font,
         color: Colors.white,
         fontSize: 13.5,
         fontWeight: FontWeight.w500,
@@ -175,18 +177,18 @@ ThemeData _buildTheme() {
     chipTheme: ChipThemeData(
       backgroundColor: Colors.white,
       selectedColor: const Color(0xFFCCFBF1),
-      checkmarkColor: const Color(0xFF0F766E),
-      side: const BorderSide(color: _borderColor),
+      checkmarkColor: AppConfig.secondaryDarkColor,
+      side: const BorderSide(color: border),
       labelStyle: const TextStyle(
-        fontFamily: 'Tajawal',
+        fontFamily: font,
         fontWeight: FontWeight.w700,
         fontSize: 13,
-        color: _brandBlue,
+        color: primary,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     dividerTheme: const DividerThemeData(
-      color: _borderColor,
+      color: border,
       thickness: 1,
       space: 1,
     ),
@@ -196,13 +198,14 @@ ThemeData _buildTheme() {
 class AppStrings {
   const AppStrings();
 
-  String get appName => 'IBRIX';
+  String get appName => AppConfig.appName;
+  String get appTagline => AppConfig.appTagline;
   String get home => 'الرئيسية';
   String get settings => 'الإعدادات';
   String get notifications => 'الإشعارات';
   String get back => 'رجوع';
   String get refresh => 'تحديث';
-  String get loading => 'جارٍ تحميل البيانات...';
+  String get loading => AppConfig.loadingMessage;
   String get connectionTitle => 'تعذّر الاتصال بالإنترنت';
   String get connectionMessage =>
       'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
@@ -212,16 +215,14 @@ class AppStrings {
   String get about => 'حول التطبيق';
   String get privacy => 'سياسة الخصوصية';
   String get menu => 'القائمة';
-  String get designer => 'مصمم الموقع';
-  String get designerName => 'إبراهيم أسامة إبراهيم';
+  String get designer => AppConfig.designerRole;
+  String get designerName => AppConfig.designerName;
   String get siteInformation => 'معلومات الموقع';
   String get version => 'الإصدار';
   String get developer => 'المطوّر';
   String get downloadStarted => 'بدأ تنزيل الملف. ستصلك إشعارات التقدم.';
   String get downloadFailed => 'تعذّر بدء التنزيل.';
   String get openLinkFailed => 'تعذّر فتح الرابط.';
-  String get aboutDescription =>
-      'IBRIX منصة لاستعراض برامج سطح المكتب وتطبيقات أندرويد، والتعرّف على مميزاتها والوصول إلى روابط التحميل.';
-  String get privacyDescription =>
-      'يعرض التطبيق موقع IBRIX داخل WebView. لا يجمع التطبيق معلومات شخصية ولا يستخدم أدوات تحليل أو تتبع. قد يعالج الموقع البيانات وفق سياسة الخصوصية الخاصة به، كما قد تسجل خدمة الاستضافة معلومات تقنية أساسية لتقديم الموقع.';
+  String get aboutDescription => AppConfig.aboutDescription;
+  String get privacyDescription => AppConfig.privacyDescription;
 }
