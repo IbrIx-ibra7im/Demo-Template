@@ -122,6 +122,7 @@ class NotificationService {
   static const enabledKey = 'github_notifications_enabled_v1';
   static const readIdsKey = 'github_notifications_read_ids_v1';
   static const shownIdsKey = 'github_notifications_shown_ids_v1';
+  static const deletedIdsKey = 'github_notifications_deleted_ids_v1';
   static const cachedItemsKey = 'github_notifications_cache_v1';
   static const cachedRepoKey = 'github_notifications_repo_v1';
   static const lastCheckedKey = 'github_notifications_last_checked_v1';
@@ -136,6 +137,7 @@ class NotificationService {
 
   SharedPreferences? _preferences;
   Set<String> _shownIds = {};
+  Set<String> _deletedIds = {};
   Future<List<AppNotification>>? _activeFetch;
 
   bool get isAndroid =>
@@ -150,6 +152,8 @@ class NotificationService {
     readIdsNotifier.value =
         (_preferences!.getStringList(readIdsKey) ?? const []).toSet();
     _shownIds = (_preferences!.getStringList(shownIdsKey) ?? const []).toSet();
+    _deletedIds =
+        (_preferences!.getStringList(deletedIdsKey) ?? const []).toSet();
     lastCheckedAtNotifier.value = DateTime.tryParse(
       _preferences!.getString(lastCheckedKey) ?? '',
     );
@@ -159,13 +163,17 @@ class NotificationService {
     if (cachedRaw != null && cachedRepo == AppConfig.repositorySlug) {
       try {
         final decoded = jsonDecode(cachedRaw);
-        final items = parseNotifications(decoded);
+        final items = parseNotifications(decoded)
+            .where((item) => !_deletedIds.contains(item.id))
+            .toList(growable: false);
         notificationsNotifier.value = items;
         _updateUnreadCount();
       } on FormatException {
         await _preferences!.remove(cachedItemsKey);
       }
     } else if (cachedRepo != null && cachedRepo != AppConfig.repositorySlug) {
+      _deletedIds = {};
+      await _preferences!.remove(deletedIdsKey);
       await _preferences!.remove(cachedItemsKey);
       await _preferences!.remove(cachedRepoKey);
     }
@@ -225,6 +233,33 @@ class NotificationService {
     _updateUnreadCount();
   }
 
+  Future<void> deleteNotification(String id) async {
+    await initializeInstance();
+    _deletedIds = {..._deletedIds, id};
+    await _preferences!.setStringList(deletedIdsKey, _deletedIds.toList());
+
+    final remaining = notificationsNotifier.value
+        .where((item) => item.id != id)
+        .toList(growable: false);
+    notificationsNotifier.value = remaining;
+    await _preferences!.setString(
+      cachedItemsKey,
+      jsonEncode(remaining.map((item) => item.toJson()).toList()),
+    );
+    _updateUnreadCount();
+  }
+
+  Future<void> deleteAllNotifications() async {
+    await initializeInstance();
+    final currentIds = notificationsNotifier.value.map((item) => item.id);
+    _deletedIds = {..._deletedIds, ...currentIds};
+    await _preferences!.setStringList(deletedIdsKey, _deletedIds.toList());
+
+    notificationsNotifier.value = const [];
+    await _preferences!.setString(cachedItemsKey, jsonEncode(const []));
+    _updateUnreadCount();
+  }
+
   /// Fetches notifications from GitHub and returns newly arrived unread items.
   Future<List<AppNotification>> fetchNotifications({
     bool manual = false,
@@ -261,9 +296,11 @@ class NotificationService {
       currentVersion = null;
     }
 
-    final filtered = currentVersion == null
-        ? parsed
-        : parsed.where((n) => n.matchesVersion(currentVersion!)).toList();
+    final filtered = (currentVersion == null
+            ? parsed
+            : parsed.where((n) => n.matchesVersion(currentVersion!)))
+        .where((n) => !_deletedIds.contains(n.id))
+        .toList(growable: false);
 
     notificationsNotifier.value = filtered;
     final now = DateTime.now();

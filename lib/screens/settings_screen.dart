@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
 import '../config/app_config.dart';
+import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import 'information_screen.dart';
 import 'update_screen.dart';
@@ -109,6 +110,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          if (AppConfig.enableNotifications) ...[
+            const SizedBox(height: 20),
+            const _SectionLabel(title: 'الإشعارات'),
+            Card(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: NotificationService.instance.enabledNotifier,
+                builder: (context, enabled, _) => SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('تفعيل الإشعارات'),
+                  subtitle: const Text('استقبال التنبيهات والأخبار الجديدة'),
+                  value: enabled,
+                  onChanged: NotificationService.instance.setEnabled,
+                ),
+              ),
+            ),
+          ],
           if (AppConfig.enableUpdates) ...[
             const SizedBox(height: 20),
             const _SectionLabel(title: 'التحديثات'),

@@ -54,6 +54,45 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
+  Future<void> _deleteNotification(AppNotification notification) async {
+    await _service.deleteNotification(notification.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم حذف الإشعار.')),
+    );
+  }
+
+  Future<void> _confirmDeleteAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف جميع الإشعارات؟'),
+        content: const Text(
+          'سيتم مسح جميع الإشعارات الحالية من هذا الجهاز.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('حذف الكل'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _service.deleteAllNotifications();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم حذف جميع الإشعارات.')),
+    );
+  }
+
   Future<void> _openUrl(Uri uri) async {
     try {
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -159,6 +198,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       child: const Text('إغلاق'),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    tooltip: 'حذف الإشعار',
+                    color: const Color(0xFFDC2626),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      _deleteNotification(notification);
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
                 ],
               ),
             ],
@@ -197,6 +246,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 onPressed: _markAllAsRead,
                 icon: const Icon(Icons.done_all_rounded, size: 18),
                 label: const Text('قراءة الكل'),
+              );
+            },
+          ),
+          ValueListenableBuilder<List<AppNotification>>(
+            valueListenable: _service.notificationsNotifier,
+            builder: (context, items, _) {
+              if (items.isEmpty) return const SizedBox.shrink();
+              return IconButton(
+                tooltip: 'حذف الإشعارات',
+                color: const Color(0xFFDC2626),
+                onPressed: _confirmDeleteAll,
+                icon: const Icon(Icons.delete_outline_rounded),
               );
             },
           ),
@@ -382,6 +443,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           notification: item,
                           isUnread: !readIds.contains(item.id),
                           onTap: () => _showDetails(item),
+                          onDelete: () => _deleteNotification(item),
                           onOpenUrl: item.url == null
                               ? null
                               : () {
@@ -480,12 +542,14 @@ class _NotificationCard extends StatelessWidget {
     required this.notification,
     required this.isUnread,
     required this.onTap,
+    required this.onDelete,
     this.onOpenUrl,
   });
 
   final AppNotification notification;
   final bool isUnread;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
   final VoidCallback? onOpenUrl;
 
   @override
@@ -589,6 +653,18 @@ class _NotificationCard extends StatelessWidget {
                       icon: const Icon(Icons.open_in_new_rounded, size: 17),
                       label: const Text('فتح الرابط'),
                     ),
+                  TextButton.icon(
+                    onPressed: onDelete,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFDC2626),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                    label: const Text('حذف'),
+                  ),
                   const Spacer(),
                   Text(
                     'عرض التفاصيل',
