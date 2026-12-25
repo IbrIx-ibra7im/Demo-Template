@@ -202,7 +202,7 @@ class AppStrings {
   String get notifications => 'الإشعارات';
   String get back => 'رجوع';
   String get refresh => 'تحديث';
-  String get loading => 'جارٍ تحميل الموقع...';
+  String get loading => 'جارٍ تحميل البيانات...';
   String get connectionTitle => 'تعذّر الاتصال بالإنترنت';
   String get connectionMessage =>
       'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.';

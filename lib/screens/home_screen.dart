@@ -367,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   WebViewWidget(controller: _controller),
                   if (!kIsWeb && _isLoading && !_isOffline)
-                    _SplashOverlay(strings: strings),
+                    _SplashOverlay(strings: strings, progress: _progress),
                   if (_isOffline || _hasLoadError)
                     _ConnectionPanel(strings: strings, onRetry: _retry),
                 ],
@@ -752,33 +752,56 @@ class _DrawerMenuTile extends StatelessWidget {
 }
 
 class _SplashOverlay extends StatelessWidget {
-  const _SplashOverlay({required this.strings});
+  const _SplashOverlay({required this.strings, required this.progress});
 
   final AppStrings strings;
+  final int progress;
 
   @override
   Widget build(BuildContext context) {
+    final normalized = progress > 0 && progress <= 100 ? progress / 100 : null;
     return ColoredBox(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 132,
-              child: LinearProgressIndicator(
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 220,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: normalized,
+                    minHeight: 7,
+                    backgroundColor: const Color(0xFFE2E8F0),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF14B8A6),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              strings.loading,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              const SizedBox(height: 14),
+              Text(
+                strings.loading,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: const Color(0xFF475569),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-          ],
+              if (progress > 0 && progress < 100) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '$progress%',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF0F766E),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
