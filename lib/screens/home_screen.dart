@@ -4,12 +4,14 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
+import '../widgets/brand_mark.dart';
 import 'notifications_screen.dart';
 import 'settings_screen.dart';
 
@@ -26,6 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _siteUri = 'https://ibrix-ibra7im.github.io/';
   static const _downloadChannel = MethodChannel('ibrix/downloads');
 
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final WebViewController _controller;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   Timer? _notificationsTimer;
@@ -33,8 +36,10 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isOffline = false;
   bool _hasLoadError = false;
   bool _canGoBack = false;
+  bool _isDrawerOpen = false;
   bool _siteRequested = false;
   int _progress = 0;
+  String _appVersion = '';
 
   @override
   void initState() {
@@ -70,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
         );
     }
     _watchConnectivity();
+    _loadAppVersion();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (UpdateService.autoCheckEnabledNotifier.value) {
@@ -81,6 +87,15 @@ class _HomeScreenState extends State<HomeScreen> {
       const Duration(minutes: 15),
       (_) => unawaited(_checkNotifications()),
     );
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => _appVersion = info.version);
+    } catch (_) {
+      // Ignore version lookup failures in drawer footer.
+    }
   }
 
   Future<void> _checkNotifications() async {
@@ -275,42 +290,56 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final strings = widget.strings;
     return PopScope(
-      canPop: !_canGoBack,
+      canPop: !_isDrawerOpen && !_canGoBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _canGoBack) _goBack();
+        if (didPop) return;
+        if (_isDrawerOpen) {
+          _scaffoldKey.currentState?.closeDrawer();
+          return;
+        }
+        if (_canGoBack) _goBack();
       },
       child: Scaffold(
+        key: _scaffoldKey,
+        onDrawerChanged: (isOpen) {
+          if (mounted && _isDrawerOpen != isOpen) {
+            setState(() => _isDrawerOpen = isOpen);
+          }
+        },
+        // In Arabic (RTL), `drawer` opens from the right side.
+        drawer: _buildDrawer(strings),
         appBar: AppBar(
-          toolbarHeight: 58,
+          leadingWidth: 62,
+          titleSpacing: 4,
+          leading: Center(
+            child: _NavIconButton(
+              tooltip: strings.menu,
+              icon: Icons.menu_rounded,
+              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+            ),
+          ),
+          title: const BrandMark(size: 30, showWordmark: true),
           actions: [
             ValueListenableBuilder<int>(
               valueListenable: NotificationService.instance.unreadCountNotifier,
-              builder: (context, unread, _) => IconButton(
+              builder: (context, unread, _) => _NavIconButton(
                 tooltip: strings.notifications,
+                icon: unread > 0
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_outlined,
+                badgeCount: unread,
                 onPressed: _openNotifications,
-                icon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(unread > 9 ? '9+' : '$unread'),
-                  child: const Icon(Icons.notifications_outlined),
-                ),
               ),
             ),
-            IconButton(
+            const SizedBox(width: 8),
+            _NavIconButton(
               tooltip: strings.refresh,
+              icon: Icons.refresh_rounded,
               onPressed: _loadSite,
-              icon: const Icon(Icons.refresh_rounded),
             ),
-            Builder(
-              builder: (context) => IconButton(
-                tooltip: strings.menu,
-                onPressed: () => Scaffold.of(context).openEndDrawer(),
-                icon: const Icon(Icons.menu_rounded),
-              ),
-            ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 12),
           ],
         ),
-        endDrawer: _buildDrawer(strings),
         body: Column(
           children: [
             if (!kIsWeb && _isLoading && !_isOffline)
@@ -340,125 +369,221 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildDrawer(AppStrings strings) {
+    final scheme = Theme.of(context).colorScheme;
     return Drawer(
-      child: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-              Container(
-                height: 232,
-                padding: const EdgeInsets.all(20),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF172B4D), Color(0xFF159BBA)],
-                  ),
-                ),
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xFF172B4D), Color(0xFF137A96), Color(0xFF14B8A6)],
+              ),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const CircleAvatar(
-                        radius: 40,
-                        backgroundImage: AssetImage(
-                          'assets/images/ibrahim_osama_ibrahim.jpeg',
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 10,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: const CircleAvatar(
+                            radius: 34,
+                            backgroundImage: AssetImage(
+                              'assets/images/ibrahim_osama_ibrahim.jpeg',
+                            ),
+                          ),
                         ),
-                      ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'إغلاق القائمة',
+                          onPressed: () =>
+                              _scaffoldKey.currentState?.closeDrawer(),
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.white.withValues(alpha: .16),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Text(
                       strings.designerName,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: Colors.white,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       strings.designer,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: .88),
+                      ),
                     ),
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 8),
-                child: Text(
-                  strings.siteInformation,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                    fontWeight: FontWeight.w700,
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
+                  child: Text(
+                    strings.siteInformation,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: scheme.primary,
+                    ),
                   ),
                 ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.apps_rounded),
-                title: Text(strings.appName),
-                subtitle: const Text('ibrix-ibra7im.github.io'),
-              ),
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 8),
-                child: Text(
-                  strings.aboutDescription,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    height: 1.5,
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6F8FB),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE4E9F1)),
                   ),
-                  textAlign: TextAlign.right,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const BrandMark(size: 30, showWordmark: true),
+                      const SizedBox(height: 8),
+                      Text(
+                        'ibrix-ibra7im.github.io',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF0F766E),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        strings.aboutDescription,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF475569),
+                          height: 1.55,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              ValueListenableBuilder<int>(
-                valueListenable:
-                    NotificationService.instance.unreadCountNotifier,
-                builder: (context, unread, _) => ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
-                  title: Text(strings.notifications),
-                  trailing: unread > 0
-                      ? CircleAvatar(
-                          radius: 11,
-                          backgroundColor: Theme.of(context)
-                              .colorScheme
-                              .secondary,
-                          child: Text(
-                            unread > 9 ? '9+' : '$unread',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
+                  child: Text(
+                    'التنقل',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder<int>(
+                  valueListenable:
+                      NotificationService.instance.unreadCountNotifier,
+                  builder: (context, unread, _) => _DrawerMenuTile(
+                    icon: unread > 0
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_outlined,
+                    title: strings.notifications,
+                    subtitle: unread > 0
+                        ? 'لديك $unread إشعار غير مقروء'
+                        : 'استعراض التنبيهات والأخبار',
+                    trailing: unread > 0
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
                             ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              unread > 9 ? '9+' : '$unread',
+                              style: const TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 12,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.chevron_left_rounded,
+                            color: Color(0xFF94A3B8),
                           ),
-                        )
-                      : null,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _openNotifications();
+                    },
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _DrawerMenuTile(
+                  icon: Icons.settings_outlined,
+                  title: strings.settings,
+                  subtitle: 'التحديثات والإشعارات وحول التطبيق',
+                  trailing: const Icon(
+                    Icons.chevron_left_rounded,
+                    color: Color(0xFF94A3B8),
+                  ),
                   onTap: () {
                     Navigator.of(context).pop();
-                    _openNotifications();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SettingsScreen(strings: strings),
+                      ),
+                    );
                   },
                 ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: Text(strings.settings),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SettingsScreen(strings: strings),
+              ],
+            ),
+          ),
+          const Divider(),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: Row(
+                children: [
+                  Text(
+                    strings.appName,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: const Color(0xFF64748B),
                     ),
-                  );
-                },
+                  ),
+                  const Spacer(),
+                  if (_appVersion.isNotEmpty)
+                    Text(
+                      'الإصدار $_appVersion',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -475,6 +600,137 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       setState(() => _isOffline = true);
     }
+  }
+}
+
+class _NavIconButton extends StatelessWidget {
+  const _NavIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.badgeCount = 0,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final int badgeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Icon(icon, color: const Color(0xFF172B4D), size: 21),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -3,
+                    left: -3,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        badgeCount > 9 ? '9+' : '$badgeCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 10.5,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerMenuTile extends StatelessWidget {
+  const _DrawerMenuTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDFA),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFCCFBF1)),
+                ),
+                child: Icon(icon, color: const Color(0xFF0F766E), size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
