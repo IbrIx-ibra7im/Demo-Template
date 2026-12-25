@@ -14,4 +14,9 @@ class UpdateConfig {
       'https://api.github.com/repos/$githubOwner/$repository/releases/latest';
   static const releasesApiUrl =
       'https://api.github.com/repos/$githubOwner/$repository/releases?per_page=100';
+  static const notificationsBranch = 'main';
+  static const notificationsUrl =
+      'https://raw.githubusercontent.com/$githubOwner/$repository/$notificationsBranch/notifications.json';
+  static const notificationsFallbackApiUrl =
+      'https://api.github.com/repos/$githubOwner/$repository/contents/notifications.json?ref=$notificationsBranch';
 }

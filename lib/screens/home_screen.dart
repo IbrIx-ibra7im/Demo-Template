@@ -8,24 +8,15 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
+import '../services/notification_service.dart';
 import '../services/update_service.dart';
+import 'notifications_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    required this.strings,
-    required this.isDark,
-    required this.isArabic,
-    required this.onDarkModeChanged,
-    required this.onLanguageChanged,
-  });
+  const HomeScreen({super.key, required this.strings});
 
   final AppStrings strings;
-  final bool isDark;
-  final bool isArabic;
-  final ValueChanged<bool> onDarkModeChanged;
-  final ValueChanged<bool> onLanguageChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -37,6 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   late final WebViewController _controller;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  Timer? _notificationsTimer;
   bool _isLoading = true;
   bool _isOffline = false;
   bool _hasLoadError = false;
@@ -51,9 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!kIsWeb) {
       _controller
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(
-          widget.isDark ? const Color(0xFF111827) : const Color(0xFFF7F9FC),
-        )
+        ..setBackgroundColor(const Color(0xFFF7F9FC))
         ..setNavigationDelegate(
           NavigationDelegate(
             onProgress: (progress) {
@@ -81,10 +71,45 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     _watchConnectivity();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && UpdateService.autoCheckEnabledNotifier.value) {
+      if (!mounted) return;
+      if (UpdateService.autoCheckEnabledNotifier.value) {
         checkUpdate(context);
       }
+      unawaited(_checkNotifications());
     });
+    _notificationsTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => unawaited(_checkNotifications()),
+    );
+  }
+
+  Future<void> _checkNotifications() async {
+    try {
+      if (NotificationService.instance.isAndroid &&
+          NotificationService.instance.enabledNotifier.value) {
+        await NotificationService.instance.requestPermission();
+      }
+      final fresh = await NotificationService.instance.fetchNotifications();
+      if (!mounted || fresh.isEmpty) return;
+      final latest = fresh.first;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${latest.title}: ${latest.body}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          action: SnackBarAction(
+            label: 'عرض',
+            onPressed: _openNotifications,
+          ),
+        ),
+      );
+    } catch (_) {
+      // Ignore silent background notification check errors.
+    }
+  }
+
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
+    );
   }
 
   Future<void> _watchConnectivity() async {
@@ -169,9 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
           SnackBar(
             content: Text(
               error.code == 'permission_denied'
-                  ? (widget.isArabic
-                        ? 'يلزم السماح بالوصول إلى التخزين لتنزيل الملف.'
-                        : 'Storage access is required to download this file.')
+                  ? 'يلزم السماح بالوصول إلى التخزين لتنزيل الملف.'
                   : widget.strings.downloadFailed,
             ),
           ),
@@ -243,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _notificationsTimer?.cancel();
     _connectivitySubscription?.cancel();
     super.dispose();
   }
@@ -259,6 +283,18 @@ class _HomeScreenState extends State<HomeScreen> {
         appBar: AppBar(
           toolbarHeight: 58,
           actions: [
+            ValueListenableBuilder<int>(
+              valueListenable: NotificationService.instance.unreadCountNotifier,
+              builder: (context, unread, _) => IconButton(
+                tooltip: strings.notifications,
+                onPressed: _openNotifications,
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text(unread > 9 ? '9+' : '$unread'),
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+              ),
+            ),
             IconButton(
               tooltip: strings.refresh,
               onPressed: _loadSite,
@@ -305,12 +341,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildDrawer(AppStrings strings) {
     return Drawer(
-      child: Directionality(
-        textDirection: strings.isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: SafeArea(
-          child: ListView(
-            padding: EdgeInsets.zero,
-            children: [
+      child: SafeArea(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
               Container(
                 height: 232,
                 padding: const EdgeInsets.all(20),
@@ -379,21 +413,38 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.5,
                   ),
-                  textAlign: strings.isArabic
-                      ? TextAlign.right
-                      : TextAlign.left,
+                  textAlign: TextAlign.right,
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.open_in_new_rounded),
-                title: Text(strings.website),
-                subtitle: const Text('https://ibrix-ibra7im.github.io/'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  unawaited(_openExternal(Uri.parse(_siteUri)));
-                },
-              ),
               const Divider(indent: 16, endIndent: 16),
+              ValueListenableBuilder<int>(
+                valueListenable:
+                    NotificationService.instance.unreadCountNotifier,
+                builder: (context, unread, _) => ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: Text(strings.notifications),
+                  trailing: unread > 0
+                      ? CircleAvatar(
+                          radius: 11,
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .secondary,
+                          child: Text(
+                            unread > 9 ? '9+' : '$unread',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _openNotifications();
+                  },
+                ),
+              ),
               ListTile(
                 leading: const Icon(Icons.settings_outlined),
                 title: Text(strings.settings),
@@ -401,19 +452,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   Navigator.of(context).pop();
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => SettingsScreen(
-                        strings: strings,
-                        isDark: widget.isDark,
-                        isArabic: widget.isArabic,
-                        onDarkModeChanged: widget.onDarkModeChanged,
-                        onLanguageChanged: widget.onLanguageChanged,
-                      ),
+                      builder: (_) => SettingsScreen(strings: strings),
                     ),
                   );
                 },
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );

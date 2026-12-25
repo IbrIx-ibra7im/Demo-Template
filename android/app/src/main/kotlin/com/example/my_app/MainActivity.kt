@@ -2,7 +2,12 @@ package com.ibrix.app
 
 import android.Manifest
 import android.app.DownloadManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
@@ -21,9 +26,13 @@ import java.net.URLConnection
 class MainActivity : FlutterActivity() {
     private val downloadChannel = "ibrix/downloads"
     private val updateChannel = "com.ibrix.app/update"
+    private val notificationsChannel = "com.ibrix.app/notifications"
+    private val notificationChannelId = "ibrix_github_notifications"
     private val permissionRequestCode = 741
+    private val notificationPermissionRequestCode = 742
     private var pendingDownload: Pair<String, String>? = null
     private var pendingResult: MethodChannel.Result? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -85,6 +94,24 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestPermission" -> requestNotificationPermission(result)
+                    "areNotificationsEnabled" -> result.success(areNotificationsAllowed())
+                    "show" -> {
+                        val id = call.argument<Int>("id") ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+                        val title = call.argument<String>("title")
+                        val body = call.argument<String>("body")
+                        if (title.isNullOrBlank() || body.isNullOrBlank()) {
+                            result.error("invalid_notification", "Title and body are required.", null)
+                        } else {
+                            showSystemNotification(id, title, body, result)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onRequestPermissionsResult(
@@ -93,6 +120,14 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == notificationPermissionRequestCode) {
+            val permissionResult = pendingNotificationPermissionResult
+            pendingNotificationPermissionResult = null
+            permissionResult?.success(
+                grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            )
+            return
+        }
         if (requestCode != permissionRequestCode) return
         val download = pendingDownload
         val result = pendingResult
@@ -225,6 +260,86 @@ class MainActivity : FlutterActivity() {
                 error.localizedMessage ?: "APK validation failed.",
                 null
             )
+        }
+    }
+
+    private fun areNotificationsAllowed(): Boolean {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!manager.areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(areNotificationsAllowed())
+            return
+        }
+        pendingNotificationPermissionResult?.success(false)
+        pendingNotificationPermissionResult = result
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            notificationPermissionRequestCode
+        )
+    }
+
+    private fun ensureNotificationChannel(manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                notificationChannelId,
+                "إشعارات IBRIX",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات وأخبار تطبيق IBRIX"
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun showSystemNotification(
+        id: Int,
+        title: String,
+        body: String,
+        result: MethodChannel.Result
+    ) {
+        try {
+            if (!areNotificationsAllowed()) {
+                result.success(false)
+                return
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            ensureNotificationChannel(manager)
+            val launchIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pendingIntent = PendingIntent.getActivity(this, id, launchIntent, pendingIntentFlags)
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, notificationChannelId)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            val notification = builder
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+            manager.notify(id, notification)
+            result.success(true)
+        } catch (error: Exception) {
+            result.error("notification_failed", error.localizedMessage, null)
         }
     }
 

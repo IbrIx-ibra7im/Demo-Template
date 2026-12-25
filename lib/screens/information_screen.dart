@@ -34,7 +34,7 @@ class InformationScreen extends StatelessWidget {
           Text(
             description,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.7),
-            textAlign: strings.isArabic ? TextAlign.right : TextAlign.left,
+            textAlign: TextAlign.right,
           ),
           const SizedBox(height: 28),
           Card(

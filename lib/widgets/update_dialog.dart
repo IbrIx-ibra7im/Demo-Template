@@ -17,6 +17,7 @@ class _UpdateDialogState extends State<UpdateDialog>
   late final AnimationController _pulseController;
   String? _filePath;
   String? _errorMessage;
+  bool _installFailed = false;
   bool _askingToClose = false;
 
   @override
@@ -28,6 +29,15 @@ class _UpdateDialogState extends State<UpdateDialog>
       lowerBound: .94,
       upperBound: 1.06,
     );
+    _filePath = widget.service.downloadedFilePathFor(widget.info);
+    final status = widget.service.statusNotifier.value;
+    if (status == UpdateStatus.readyToInstall && _filePath == null) {
+      widget.service.statusNotifier.value = UpdateStatus.updateAvailable;
+    } else if (status == UpdateStatus.error ||
+        status == UpdateStatus.cancelled ||
+        status == UpdateStatus.completed) {
+      widget.service.clearTransientStatus();
+    }
   }
 
   @override
@@ -42,7 +52,10 @@ class _UpdateDialogState extends State<UpdateDialog>
       status == UpdateStatus.installing;
 
   Future<void> _download() async {
-    setState(() => _errorMessage = null);
+    setState(() {
+      _errorMessage = null;
+      _installFailed = false;
+    });
     try {
       final path = await widget.service.downloadUpdate(widget.info);
       if (mounted && path.isNotEmpty) setState(() => _filePath = path);
@@ -52,9 +65,20 @@ class _UpdateDialogState extends State<UpdateDialog>
   }
 
   Future<void> _install() async {
-    final filePath = _filePath;
-    if (filePath == null) return;
-    setState(() => _errorMessage = null);
+    final filePath = _filePath ?? widget.service.downloadedFilePathFor(widget.info);
+    if (filePath == null) {
+      setState(() {
+        _installFailed = false;
+        _errorMessage = 'تعذّر العثور على ملف التحديث المحمّل. أعد التنزيل.';
+      });
+      widget.service.statusNotifier.value = UpdateStatus.error;
+      return;
+    }
+    setState(() {
+      _filePath = filePath;
+      _errorMessage = null;
+      _installFailed = false;
+    });
     try {
       final result = await widget.service.installUpdate(widget.info, filePath);
       if (result == InstallResult.permissionRequired && mounted) {
@@ -85,7 +109,10 @@ class _UpdateDialogState extends State<UpdateDialog>
     } catch (error) {
       if (mounted) {
         widget.service.statusNotifier.value = UpdateStatus.error;
-        setState(() => _errorMessage = error.toString());
+        setState(() {
+          _installFailed = true;
+          _errorMessage = error.toString();
+        });
       }
     }
   }
@@ -220,7 +247,10 @@ class _UpdateDialogState extends State<UpdateDialog>
       UpdateStatus.error => _MessagePanel(
         key: const ValueKey('error'),
         icon: Icons.error_outline_rounded,
-        message: _errorMessage ?? 'حدث خطأ غير متوقع أثناء التحديث.',
+        message:
+            _errorMessage ??
+            widget.service.lastErrorMessage ??
+            'حدث خطأ غير متوقع أثناء التحديث.',
         color: Theme.of(context).colorScheme.error,
       ),
       UpdateStatus.cancelled => const _MessagePanel(
@@ -353,7 +383,7 @@ class _UpdateDialogState extends State<UpdateDialog>
       return [
         if (!widget.info.isMandatory)
           TextButton(
-            onPressed: _rememberLater,
+            onPressed: () => Navigator.of(context).pop(),
             child: const Text('تثبيت لاحقاً'),
           ),
         FilledButton.icon(
@@ -364,13 +394,21 @@ class _UpdateDialogState extends State<UpdateDialog>
       ];
     }
     if (status == UpdateStatus.error || status == UpdateStatus.cancelled) {
+      final retryAction =
+          status == UpdateStatus.error && _installFailed && _filePath != null
+          ? _install
+          : _download;
+      final retryLabel =
+          status == UpdateStatus.error && _installFailed && _filePath != null
+          ? 'إعادة محاولة التثبيت'
+          : 'إعادة المحاولة';
       return [
         if (!widget.info.isMandatory)
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('إغلاق'),
           ),
-        FilledButton(onPressed: _download, child: const Text('إعادة المحاولة')),
+        FilledButton(onPressed: retryAction, child: Text(retryLabel)),
       ];
     }
     if (status == UpdateStatus.completed) {

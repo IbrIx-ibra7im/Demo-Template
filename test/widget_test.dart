@@ -1,12 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ibrix/app.dart';
+import 'package:ibrix/services/notification_service.dart';
 import 'package:ibrix/services/update_service.dart';
 
 void main() {
-  test('Arabic and English labels are available', () {
-    expect(const AppStrings(true).connectionTitle, 'تعذّر الاتصال بالإنترنت');
-    expect(const AppStrings(false).connectionTitle, 'You’re offline');
-    expect(const AppStrings(false).appName, 'IBRIX');
+  test('Arabic labels are available', () {
+    const strings = AppStrings();
+    expect(strings.connectionTitle, 'تعذّر الاتصال بالإنترنت');
+    expect(strings.notifications, 'الإشعارات');
+    expect(strings.appName, 'IBRIX');
   });
 
   test('version comparison handles semantic parts and build suffixes', () {
@@ -14,6 +16,9 @@ void main() {
     expect(UpdateService.isNewerVersion('1.10.0', '1.9.9'), isTrue);
     expect(UpdateService.isNewerVersion('1.2.3+9', 'v1.2.3+8'), isTrue);
     expect(UpdateService.isNewerVersion('1.2.3', '1.2.3'), isFalse);
+    expect(UpdateService.isNewerVersion('1.0.1', '1.0.0.0'), isTrue);
+    expect(UpdateService.isNewerVersion('1.0.0', '1.0.0.0'), isFalse);
+    expect(UpdateService.isNewerVersion('1.2.0', '1.1'), isTrue);
   });
 
   test('stable GitHub releases are ordered by semantic version', () {
@@ -39,5 +44,47 @@ void main() {
     expect(progress.receivedSize, '1.5 ك.ب');
     expect(progress.speed, '1.0 ك.ب/ث');
     expect(progress.remainingTime, '3 ث');
+  });
+
+  test('GitHub notifications are parsed, deduplicated, and sorted newest first', () {
+    final items = NotificationService.parseNotifications({
+      'notifications': [
+        {
+          'id': 'old',
+          'title': 'إشعار قديم',
+          'body': 'نص قديم',
+          'type': 'info',
+          'url': 'http://insecure.example.com',
+          'createdAt': '2026-12-20T10:00:00Z',
+        },
+        {
+          'id': 'new',
+          'title': 'إشعار جديد',
+          'body': 'نص جديد',
+          'type': 'update',
+          'url': 'https://ibrix-ibra7im.github.io/',
+          'createdAt': '2026-12-25T10:00:00Z',
+          'minVersion': '1.0.0',
+          'maxVersion': '1.5.0',
+        },
+        {
+          'id': 'new',
+          'title': 'مكرر',
+          'body': 'يجب تجاهله',
+        },
+        {
+          'id': 'invalid-missing-body',
+          'title': 'ناقص',
+        },
+      ],
+    });
+
+    expect(items, hasLength(2));
+    expect(items.first.id, 'new');
+    expect(items.first.type, AppNotificationType.update);
+    expect(items.first.url?.toString(), 'https://ibrix-ibra7im.github.io/');
+    expect(items.first.matchesVersion('1.0.0'), isTrue);
+    expect(items.first.matchesVersion('2.0.0'), isFalse);
+    expect(items.last.url, isNull);
   });
 }

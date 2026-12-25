@@ -4,41 +4,28 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
+import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../widgets/brand_mark.dart';
 import 'information_screen.dart';
+import 'notifications_screen.dart';
 import 'update_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({
-    super.key,
-    required this.strings,
-    required this.isDark,
-    required this.isArabic,
-    required this.onDarkModeChanged,
-    required this.onLanguageChanged,
-  });
+  const SettingsScreen({super.key, required this.strings});
 
   final AppStrings strings;
-  final bool isDark;
-  final bool isArabic;
-  final ValueChanged<bool> onDarkModeChanged;
-  final ValueChanged<bool> onLanguageChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late bool _dark;
-  late bool _arabic;
   String _version = '1.0.0';
 
   @override
   void initState() {
     super.initState();
-    _dark = widget.isDark;
-    _arabic = widget.isArabic;
     _loadVersion();
   }
 
@@ -47,14 +34,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _version = info.version);
   }
 
-  AppStrings get _strings => AppStrings(_arabic);
-
   Future<void> _share() async {
     await SharePlus.instance.share(
       ShareParams(
-        text: _arabic
-            ? 'اكتشف منصة IBRIX للبرامج والتطبيقات: https://ibrix-ibra7im.github.io/'
-            : 'Discover IBRIX for desktop software and apps: https://ibrix-ibra7im.github.io/',
+        text:
+            'اكتشف منصة IBRIX للبرامج والتطبيقات: https://ibrix-ibra7im.github.io/',
       ),
     );
   }
@@ -65,14 +49,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _openInfo({required bool privacy}) {
+    final strings = widget.strings;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => InformationScreen(
-          strings: _strings,
-          title: privacy ? _strings.privacy : _strings.about,
+          strings: strings,
+          title: privacy ? strings.privacy : strings.about,
           description: privacy
-              ? _strings.privacyDescription
-              : _strings.aboutDescription,
+              ? strings.privacyDescription
+              : strings.aboutDescription,
         ),
       ),
     );
@@ -80,7 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final strings = _strings;
+    final strings = widget.strings;
     return Scaffold(
       appBar: AppBar(title: Text(strings.settings)),
       body: ListView(
@@ -90,48 +75,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              strings.isArabic
-                  ? 'تجربتك للبرامج والتطبيقات'
-                  : 'Your home for apps and software',
+              'تجربتك للبرامج والتطبيقات',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
           const SizedBox(height: 24),
-          _SectionLabel(title: strings.settings),
+          _SectionLabel(title: strings.notifications),
           Card(
             child: Column(
               children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.dark_mode_outlined),
-                  title: Text(strings.darkMode),
-                  value: _dark,
-                  onChanged: (value) {
-                    setState(() => _dark = value);
-                    widget.onDarkModeChanged(value);
-                  },
+                ValueListenableBuilder<bool>(
+                  valueListenable: NotificationService.instance.enabledNotifier,
+                  builder: (context, enabled, _) => SwitchListTile(
+                    secondary: const Icon(Icons.notifications_active_outlined),
+                    title: const Text('تفعيل إشعارات التطبيق'),
+                    subtitle: const Text('استقبال التنبيهات المرسلة من GitHub'),
+                    value: enabled,
+                    onChanged: NotificationService.instance.setEnabled,
+                  ),
                 ),
                 const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.language_rounded),
-                  title: Text(strings.language),
-                  trailing: DropdownButton<bool>(
-                    value: _arabic,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(
-                        value: true,
-                        child: Text(strings.arabic),
+                ValueListenableBuilder<int>(
+                  valueListenable:
+                      NotificationService.instance.unreadCountNotifier,
+                  builder: (context, unread, _) => ListTile(
+                    leading: const Icon(Icons.inbox_outlined),
+                    title: const Text('عرض الإشعارات'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (unread > 0)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 6),
+                            child: Text(
+                              '$unread غير مقروء',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        const Icon(Icons.chevron_right_rounded),
+                      ],
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const NotificationsScreen(),
                       ),
-                      DropdownMenuItem(
-                        value: false,
-                        child: Text(strings.english),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() => _arabic = value);
-                      widget.onLanguageChanged(value);
-                    },
+                    ),
                   ),
                 ),
               ],
@@ -182,23 +173,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          _SectionLabel(title: strings.isArabic ? 'التحديثات' : 'Updates'),
+          const _SectionLabel(title: 'التحديثات'),
           Card(
             child: Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.system_update_alt_rounded),
-                  title: Text(
-                    strings.isArabic ? 'الإصدار الحالي' : 'Current version',
-                  ),
+                  title: const Text('الإصدار الحالي'),
                   subtitle: Text(_version),
                   trailing: TextButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => UpdateScreen(isArabic: _arabic),
+                        builder: (_) => const UpdateScreen(),
                       ),
                     ),
-                    child: Text(strings.isArabic ? 'التفاصيل' : 'Details'),
+                    child: const Text('التفاصيل'),
                   ),
                 ),
                 const Divider(height: 1, indent: 56),
@@ -206,11 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   valueListenable: UpdateService.autoCheckEnabledNotifier,
                   builder: (context, enabled, _) => SwitchListTile(
                     secondary: const Icon(Icons.autorenew_rounded),
-                    title: Text(
-                      strings.isArabic
-                          ? 'الفحص التلقائي عند التشغيل'
-                          : 'Check automatically at startup',
-                    ),
+                    title: const Text('الفحص التلقائي عند التشغيل'),
                     value: enabled,
                     onChanged: UpdateService.instance.setAutoCheckEnabled,
                   ),
@@ -218,11 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Divider(height: 1, indent: 56),
                 ListTile(
                   leading: const Icon(Icons.search_rounded),
-                  title: Text(
-                    strings.isArabic
-                        ? 'فحص التحديثات الآن'
-                        : 'Check for updates now',
-                  ),
+                  title: const Text('فحص التحديثات الآن'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => checkUpdate(context, manual: true),
                 ),

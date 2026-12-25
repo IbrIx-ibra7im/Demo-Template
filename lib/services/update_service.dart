@@ -157,11 +157,46 @@ class UpdateService {
   SharedPreferences? _preferences;
   Box<dynamic>? _settingsBox;
   Future<AppUpdateInfo?>? _activeCheck;
+  String? _downloadedFilePath;
+  String? _downloadedVersion;
+  String? _downloadedSha256;
+  String? _lastErrorMessage;
   bool _checkInProgress = false;
   bool _downloadInProgress = false;
 
   bool get checkInProgress => _checkInProgress;
   bool get downloadInProgress => _downloadInProgress;
+  String? get lastErrorMessage => _lastErrorMessage;
+
+  String? downloadedFilePathFor(AppUpdateInfo info) {
+    if (_downloadedFilePath == null ||
+        _downloadedVersion != info.version ||
+        _downloadedSha256 != info.expectedSha256?.toLowerCase()) {
+      return null;
+    }
+    return _downloadedFilePath;
+  }
+
+  void clearTransientStatus() {
+    if (_downloadInProgress || _checkInProgress) return;
+    final status = statusNotifier.value;
+    if (status == UpdateStatus.error ||
+        status == UpdateStatus.cancelled ||
+        status == UpdateStatus.completed) {
+      _lastErrorMessage = null;
+      statusNotifier.value = _lastUpdateInfo?.hasUpdate == true
+          ? UpdateStatus.updateAvailable
+          : UpdateStatus.idle;
+    }
+  }
+
+  bool get _isBusyWithTransfer {
+    final status = statusNotifier.value;
+    return _downloadInProgress ||
+        status == UpdateStatus.downloading ||
+        status == UpdateStatus.verifying ||
+        status == UpdateStatus.installing;
+  }
 
   static Future<void> initialize() => instance.initializeInstance();
 
@@ -211,7 +246,9 @@ class UpdateService {
     final current = _activeCheck;
     if (current != null) return current;
     _checkInProgress = true;
-    statusNotifier.value = UpdateStatus.checking;
+    if (!_isBusyWithTransfer) {
+      statusNotifier.value = UpdateStatus.checking;
+    }
     final task = _performCheck(bypassCache: bypassCache).whenComplete(() {
       _checkInProgress = false;
       _activeCheck = null;
@@ -225,16 +262,22 @@ class UpdateService {
       final payload = await _loadRelease(bypassCache: bypassCache);
       final info = await _buildUpdateInfo(payload);
       _lastUpdateInfo = info;
+      _lastErrorMessage = null;
       final now = DateTime.now();
       lastCheckedAtNotifier.value = now;
       await _preferences!.setString(lastCheckedKey, now.toIso8601String());
       await _rememberRelease(payload.release);
-      statusNotifier.value = info.hasUpdate
-          ? UpdateStatus.updateAvailable
-          : UpdateStatus.upToDate;
+      if (!_isBusyWithTransfer) {
+        statusNotifier.value = info.hasUpdate
+            ? UpdateStatus.updateAvailable
+            : UpdateStatus.upToDate;
+      }
       return info;
-    } catch (_) {
-      statusNotifier.value = UpdateStatus.error;
+    } catch (error) {
+      _lastErrorMessage = error.toString();
+      if (!_isBusyWithTransfer) {
+        statusNotifier.value = UpdateStatus.error;
+      }
       rethrow;
     }
   }
@@ -242,49 +285,70 @@ class UpdateService {
   Future<_ReleasePayload> _loadRelease({required bool bypassCache}) async {
     if (!bypassCache) {
       final cached = _readCache();
-      if (cached != null &&
-          _releaseSupportsCurrentPlatform(cached.release, cached.manifest)) {
-        return cached;
-      }
       if (cached != null) {
+        if (_releaseSupportsCurrentPlatform(cached.release, cached.manifest)) {
+          return cached;
+        }
         await _preferences!.remove(cachedReleaseKey);
       }
     }
 
-    final latestUri = Uri.parse(UpdateConfig.latestReleaseApiUrl);
-    final latestResponse = await _get(latestUri);
-    Map<String, dynamic>? latestRelease;
-    if (latestResponse.statusCode == 200) {
-      latestRelease = _asMap(jsonDecode(latestResponse.body), 'GitHub release');
-    } else if (latestResponse.statusCode != 404) {
-      throw http.ClientException(
-        'GitHub API returned HTTP ${latestResponse.statusCode}.',
-        latestUri,
-      );
-    }
-
     final candidates = await _stableReleases();
-    if (latestRelease != null && !_isDraftOrPrerelease(latestRelease)) {
-      final tag = _optionalString(latestRelease['tag_name']);
-      if (tag != null && _semverPattern.hasMatch(tag)) {
-        candidates.removeWhere((release) => release['tag_name'] == tag);
-        candidates.add(latestRelease);
+    // Only query /releases/latest when the first page is full (100 releases)
+    // or empty, saving an extra GitHub API call on every check.
+    if (candidates.isEmpty || candidates.length >= 100) {
+      final latestUri = Uri.parse(UpdateConfig.latestReleaseApiUrl);
+      final latestResponse = await _get(latestUri);
+      if (latestResponse.statusCode == 200) {
+        final latestRelease = _asMap(
+          jsonDecode(latestResponse.body),
+          'GitHub release',
+        );
+        if (!_isDraftOrPrerelease(latestRelease)) {
+          final tag = _optionalString(latestRelease['tag_name']);
+          if (tag != null && _semverPattern.hasMatch(tag)) {
+            candidates.removeWhere((release) => release['tag_name'] == tag);
+            candidates.add(latestRelease);
+          }
+        }
+      } else if (latestResponse.statusCode != 404 && candidates.isEmpty) {
+        throw http.ClientException(
+          'GitHub API returned HTTP ${latestResponse.statusCode}.',
+          latestUri,
+        );
       }
     }
+
     final orderedCandidates = orderStableReleases(candidates);
     if (orderedCandidates.isEmpty) {
       throw const NoPublishedReleaseException();
     }
 
+    Object? lastError;
     for (final release in orderedCandidates) {
-      final manifest = await _readReleaseManifest(release);
-      if (!_releaseSupportsCurrentPlatform(release, manifest)) continue;
-      final payload = _ReleasePayload(release: release, manifest: manifest);
-      await _writeCache(payload);
-      return payload;
+      try {
+        final manifest = await _readReleaseManifest(release);
+        if (!_releaseSupportsCurrentPlatform(release, manifest)) continue;
+        final payload = _ReleasePayload(release: release, manifest: manifest);
+        // Validate the payload before caching so broken releases are skipped.
+        await _buildUpdateInfo(payload);
+        await _writeCache(payload);
+        return payload;
+      } catch (error) {
+        lastError = error;
+      }
     }
-    throw const FormatException(
-      'لا يوجد إصدار مستقر يحتوي ملف تنزيل مناسب لهذا الجهاز.',
+    if (lastError != null) {
+      throw lastError;
+    }
+    final platformName = switch (_currentPlatform()) {
+      _UpdatePlatform.android => 'Android',
+      _UpdatePlatform.windows => 'Windows',
+      _UpdatePlatform.web => 'Web',
+      _UpdatePlatform.other => 'هذا الجهاز',
+    };
+    throw FormatException(
+      'لا يوجد إصدار مستقر منشور يحتوي ملف تنزيل مناسب لنظام $platformName.',
     );
   }
 
@@ -331,7 +395,10 @@ class UpdateService {
       manifestAsset['browser_download_url'],
       'update.json URL',
     );
-    final response = await _get(manifestUri);
+    final response = await _get(
+      manifestUri,
+      accept: 'application/json',
+    );
     if (response.statusCode != 200) {
       throw FormatException(
         'تعذّر تحميل update.json (HTTP ${response.statusCode}).',
@@ -355,14 +422,28 @@ class UpdateService {
       _UpdatePlatform.other => null,
     };
     if (manifestKey != null && manifest?[manifestKey] != null) {
-      _githubReleaseAssetUri(manifest![manifestKey], manifestKey);
-      return true;
+      try {
+        _githubReleaseAssetUri(manifest![manifestKey], manifestKey);
+        return true;
+      } on FormatException {
+        return false;
+      }
+    }
+    // On Android, when update.json is present, require an explicit apkUrl so
+    // we do not fall back to an undeclared APK (e.g. app-debug.apk) whose
+    // versionCode/signing key will not match the manifest.
+    if (platform == _UpdatePlatform.android && manifest != null) {
+      return false;
     }
     if (platform == _UpdatePlatform.web && manifest != null) {
       for (final key in ['windowsUrl', 'apkUrl']) {
         if (manifest[key] != null) {
-          _githubReleaseAssetUri(manifest[key], key);
-          return true;
+          try {
+            _githubReleaseAssetUri(manifest[key], key);
+            return true;
+          } on FormatException {
+            continue;
+          }
         }
       }
     }
@@ -391,11 +472,14 @@ class UpdateService {
     return ordered;
   }
 
-  Future<http.Response> _get(Uri uri) => _client
+  Future<http.Response> _get(
+    Uri uri, {
+    String accept = 'application/vnd.github+json',
+  }) => _client
       .get(
         uri,
-        headers: const {
-          'Accept': 'application/vnd.github+json',
+        headers: {
+          'Accept': accept,
           'User-Agent': UpdateConfig.userAgent,
         },
       )
@@ -455,10 +539,12 @@ class UpdateService {
       }
       forceUpdate = manifest['forceUpdate'] as bool;
       final rawNotes = manifest['releaseNotes'];
-      if (rawNotes is! List || rawNotes.any((item) => item is! String)) {
-        throw const FormatException('releaseNotes يجب أن تكون قائمة نصوص.');
+      if (rawNotes != null) {
+        if (rawNotes is! List || rawNotes.any((item) => item is! String)) {
+          throw const FormatException('releaseNotes يجب أن تكون قائمة نصوص.');
+        }
+        notes = rawNotes.cast<String>();
       }
-      notes = rawNotes.cast<String>();
       for (final key in ['sha256', 'windowsSha256']) {
         final value = manifest[key];
         if (value != null &&
@@ -513,8 +599,11 @@ class UpdateService {
     }
 
     final matchedAsset = assets.where((asset) {
-      final assetUri = _uriFromAsset(asset);
-      return assetUri == downloadUri;
+      try {
+        return _uriFromAsset(asset) == downloadUri;
+      } on FormatException {
+        return false;
+      }
     }).firstOrNull;
     final assetApiUrl = matchedAsset == null
         ? null
@@ -533,10 +622,8 @@ class UpdateService {
     }
     final currentVersionCode = parsedVersionCode ?? 0;
     final newerVersion = isNewerVersion(version, currentVersion);
-    final equalOrNewerVersion =
-        newerVersion || cleanVersion(version) == cleanVersion(currentVersion);
-    final hasUpdate = manifest != null
-        ? versionCode! > currentVersionCode && equalOrNewerVersion
+    final hasUpdate = manifest != null && platform == _UpdatePlatform.android
+        ? newerVersion && versionCode! > currentVersionCode
         : newerVersion;
     if (hasUpdate &&
         platform == _UpdatePlatform.android &&
@@ -625,12 +712,18 @@ class UpdateService {
         .replaceFirst(RegExp(r'^[vV]'), '')
         .split('+');
     final base = buildParts.first;
-    final parts = base.split('.');
-    if (parts.length != 3 || parts.any((part) => int.tryParse(part) == null)) {
+    final rawParts = base.split('.');
+    if (rawParts.length < 2 ||
+        rawParts.length > 4 ||
+        rawParts.any((part) => int.tryParse(part) == null)) {
       throw FormatException('Invalid version: $value');
     }
+    final parsed = rawParts.map(int.parse).toList();
+    while (parsed.length < 3) {
+      parsed.add(0);
+    }
     final build = buildParts.length > 1 ? int.tryParse(buildParts[1]) ?? 0 : 0;
-    return (parts.map(int.parse).toList(), build);
+    return (parsed.take(3).toList(), build);
   }
 
   Future<void> _rememberRelease(Map<String, dynamic> release) async {
@@ -670,17 +763,24 @@ class UpdateService {
         onProgress: (progress) => progressNotifier.value = progress,
         onStatus: (status) => statusNotifier.value = status,
       );
+      _downloadedFilePath = path;
+      _downloadedVersion = info.version;
+      _downloadedSha256 = info.expectedSha256?.toLowerCase();
+      _lastErrorMessage = null;
       statusNotifier.value = UpdateStatus.readyToInstall;
       return path;
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) {
+        _lastErrorMessage = null;
         statusNotifier.value = UpdateStatus.cancelled;
         throw const DownloadCancelledException();
       }
+      _lastErrorMessage = error.toString();
       statusNotifier.value = UpdateStatus.error;
       rethrow;
-    } catch (_) {
+    } catch (error) {
       if (statusNotifier.value != UpdateStatus.cancelled) {
+        _lastErrorMessage = error.toString();
         statusNotifier.value = UpdateStatus.error;
       }
       rethrow;
@@ -720,9 +820,11 @@ class UpdateService {
       } else {
         throw UnsupportedError('Updates are not supported on this platform.');
       }
+      _lastErrorMessage = null;
       statusNotifier.value = UpdateStatus.completed;
       return InstallResult.started;
-    } catch (_) {
+    } catch (error) {
+      _lastErrorMessage = error.toString();
       statusNotifier.value = UpdateStatus.error;
       rethrow;
     }
@@ -738,7 +840,7 @@ class UpdateService {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
-      if (map['selectionVersion'] != 2) return null;
+      if (map['selectionVersion'] != 3) return null;
       final cachedAt = DateTime.tryParse(map['cachedAt']?.toString() ?? '');
       final release = map['release'];
       final manifest = map['manifest'];
@@ -763,7 +865,7 @@ class UpdateService {
     cachedReleaseKey,
     jsonEncode({
       'cachedAt': DateTime.now().toIso8601String(),
-      'selectionVersion': 2,
+      'selectionVersion': 3,
       'release': payload.release,
       'manifest': payload.manifest,
     }),
@@ -926,7 +1028,7 @@ Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
       ).showSnackBar(SnackBar(content: Text(error.toString())));
     }
   } catch (error) {
-    if (context.mounted) {
+    if (context.mounted && manual) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('تعذّر فحص التحديثات: $error')));
@@ -964,6 +1066,12 @@ class UpdateDownloader {
     if (_activeToken != null) {
       throw StateError('An update download is already in progress.');
     }
+    final expectedSha256 = info.expectedSha256;
+    if (expectedSha256 == null || expectedSha256.isEmpty) {
+      throw const FormatException(
+        'لا يمكن تنزيل التحديث لعدم توفر بصمة SHA-256 صالحة.',
+      );
+    }
     final token = CancelToken();
     _activeToken = token;
     onStatus(UpdateStatus.downloading);
@@ -972,7 +1080,7 @@ class UpdateDownloader {
         url: info.downloadUrl,
         fileName: info.assetName,
         expectedSize: info.fileSizeBytes,
-        expectedSha256: info.expectedSha256!,
+        expectedSha256: expectedSha256,
         verifyApk: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
         cancelToken: token,
         onProgress: (received, total, bytesPerSecond) {

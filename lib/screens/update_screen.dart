@@ -7,9 +7,7 @@ import '../services/update_service.dart';
 import '../widgets/update_dialog.dart';
 
 class UpdateScreen extends StatefulWidget {
-  const UpdateScreen({super.key, required this.isArabic});
-
-  final bool isArabic;
+  const UpdateScreen({super.key});
 
   @override
   State<UpdateScreen> createState() => _UpdateScreenState();
@@ -17,7 +15,6 @@ class UpdateScreen extends StatefulWidget {
 
 class _UpdateScreenState extends State<UpdateScreen> {
   final UpdateService _service = UpdateService.instance;
-  late bool _arabic;
   String _currentVersion = '—';
   int? _currentBuild;
   AppUpdateInfo? _info;
@@ -25,12 +22,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
   String? _error;
   bool _loading = true;
 
-  bool get _isArabic => _arabic;
-
   @override
   void initState() {
     super.initState();
-    _arabic = widget.isArabic;
     _load();
   }
 
@@ -71,34 +65,21 @@ class _UpdateScreenState extends State<UpdateScreen> {
     if (mounted) setState(() {});
   }
 
-  String _text(String arabic, String english) => _isArabic ? arabic : english;
-
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(_text('تحديث التطبيق', 'App updates')),
-          actions: [
-            TextButton(
-              onPressed: () => setState(() => _arabic = !_arabic),
-              child: Text(_isArabic ? 'EN' : 'عربي'),
-            ),
+    return Scaffold(
+      appBar: AppBar(title: const Text('تحديث التطبيق')),
+      body: RefreshIndicator(
+        onRefresh: () => _load(manual: true),
+        child: ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            _currentVersionCard(),
+            const SizedBox(height: 14),
+            _updateCard(),
+            const SizedBox(height: 14),
+            _historyCard(),
           ],
-        ),
-        body: RefreshIndicator(
-          onRefresh: () => _load(manual: true),
-          child: ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              _currentVersionCard(),
-              const SizedBox(height: 14),
-              _updateCard(),
-              const SizedBox(height: 14),
-              _historyCard(),
-            ],
-          ),
         ),
       ),
     );
@@ -112,24 +93,21 @@ class _UpdateScreenState extends State<UpdateScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _text('الإصدار المثبت', 'Installed version'),
+              'الإصدار المثبت',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
+            _InfoRow(label: 'الإصدار', value: _currentVersion),
             _InfoRow(
-              label: _text('الإصدار', 'Version'),
-              value: _currentVersion,
-            ),
-            _InfoRow(
-              label: _text('رقم البناء', 'Build number'),
+              label: 'رقم البناء',
               value: _currentBuild?.toString() ?? '—',
             ),
             ValueListenableBuilder<DateTime?>(
               valueListenable: UpdateService.lastCheckedAtNotifier,
               builder: (context, date, _) => _InfoRow(
-                label: _text('آخر فحص', 'Last checked'),
+                label: 'آخر فحص',
                 value: date == null
-                    ? _text('لم يتم الفحص بعد', 'Not checked yet')
+                    ? 'لم يتم الفحص بعد'
                     : date.toLocal().toString(),
               ),
             ),
@@ -151,7 +129,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    _text('الإصدار المتاح', 'Available release'),
+                    'الإصدار المتاح',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -173,21 +151,18 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               )
             else if (info == null)
-              Text(_text('لا توجد بيانات إصدار.', 'No release information.'))
+              const Text('لا توجد بيانات إصدار.')
             else ...[
-              _InfoRow(label: _text('العنوان', 'Title'), value: info.title),
-              _InfoRow(label: _text('الإصدار', 'Version'), value: info.version),
+              _InfoRow(label: 'العنوان', value: info.title),
+              _InfoRow(label: 'الإصدار', value: info.version),
               if (info.versionCode != null)
-                _InfoRow(
-                  label: _text('رقم البناء', 'Build number'),
-                  value: '${info.versionCode}',
-                ),
+                _InfoRow(label: 'رقم البناء', value: '${info.versionCode}'),
               _InfoRow(
-                label: _text('تاريخ النشر', 'Published'),
+                label: 'تاريخ النشر',
                 value: info.publishedAt?.toLocal().toString() ?? '—',
               ),
               _InfoRow(
-                label: _text('حجم الملف', 'File size'),
+                label: 'حجم الملف',
                 value: info.fileSizeBytes == null
                     ? '—'
                     : DownloadProgress.formatSize(info.fileSizeBytes!),
@@ -198,9 +173,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
               ],
               if (info.releaseNotesList.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _text('ملاحظات الإصدار', 'Release notes'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                const Text(
+                  'ملاحظات الإصدار',
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 ...info.releaseNotesList.map(
                   (note) => Padding(
@@ -213,7 +188,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    _text('هذا التحديث إلزامي.', 'This update is mandatory.'),
+                    'هذا التحديث إلزامي.',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                       fontWeight: FontWeight.bold,
@@ -228,16 +203,14 @@ class _UpdateScreenState extends State<UpdateScreen> {
                     child: FilledButton.icon(
                       onPressed: _showUpdate,
                       icon: const Icon(Icons.download_rounded),
-                      label: Text(_text('تنزيل التحديث', 'Download update')),
+                      label: const Text('تنزيل التحديث'),
                     ),
                   ),
                 )
               else
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _text('التطبيق محدّث.', 'The app is up to date.'),
-                  ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('التطبيق محدّث.'),
                 ),
             ],
             Align(
@@ -245,7 +218,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
               child: TextButton.icon(
                 onPressed: _openReleases,
                 icon: const Icon(Icons.open_in_new_rounded),
-                label: Text(_text('صفحة الإصدارات', 'Release page')),
+                label: const Text('صفحة الإصدارات'),
               ),
             ),
             const SizedBox(height: 12),
@@ -254,7 +227,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
               child: OutlinedButton.icon(
                 onPressed: _loading ? null : () => _load(manual: true),
                 icon: const Icon(Icons.refresh_rounded),
-                label: Text(_text('فحص الآن', 'Check now')),
+                label: const Text('فحص الآن'),
               ),
             ),
           ],
@@ -271,13 +244,13 @@ class _UpdateScreenState extends State<UpdateScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _text('سجل الإصدارات', 'Release history'),
+              'سجل الإصدارات',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (_history.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(_text('لا يوجد سجل بعد.', 'No history yet.')),
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('لا يوجد سجل بعد.'),
               )
             else
               ..._history.map(
@@ -297,18 +270,18 @@ class _UpdateScreenState extends State<UpdateScreen> {
   }
 
   String _statusLabel(UpdateStatus status) => switch (status) {
-    UpdateStatus.checking => _text('جارٍ الفحص', 'Checking'),
-    UpdateStatus.updateAvailable => _text('يتوفر تحديث', 'Update available'),
-    UpdateStatus.upToDate => _text('محدّث', 'Up to date'),
-    UpdateStatus.downloading => _text('جارٍ التنزيل', 'Downloading'),
-    UpdateStatus.paused => _text('متوقف مؤقتاً', 'Paused'),
-    UpdateStatus.verifying => _text('جارٍ التحقق', 'Verifying'),
-    UpdateStatus.readyToInstall => _text('جاهز للتثبيت', 'Ready to install'),
-    UpdateStatus.installing => _text('جارٍ التثبيت', 'Installing'),
-    UpdateStatus.completed => _text('مكتمل', 'Completed'),
-    UpdateStatus.error => _text('خطأ', 'Error'),
-    UpdateStatus.cancelled => _text('ملغي', 'Cancelled'),
-    UpdateStatus.idle => _text('جاهز', 'Idle'),
+    UpdateStatus.checking => 'جارٍ الفحص',
+    UpdateStatus.updateAvailable => 'يتوفر تحديث',
+    UpdateStatus.upToDate => 'محدّث',
+    UpdateStatus.downloading => 'جارٍ التنزيل',
+    UpdateStatus.paused => 'متوقف مؤقتاً',
+    UpdateStatus.verifying => 'جارٍ التحقق',
+    UpdateStatus.readyToInstall => 'جاهز للتثبيت',
+    UpdateStatus.installing => 'جارٍ التثبيت',
+    UpdateStatus.completed => 'مكتمل',
+    UpdateStatus.error => 'خطأ',
+    UpdateStatus.cancelled => 'ملغي',
+    UpdateStatus.idle => 'جاهز',
   };
 
   Future<void> _openReleases() async {
@@ -319,20 +292,12 @@ class _UpdateScreenState extends State<UpdateScreen> {
       );
       if (opened || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _text('تعذّر فتح صفحة الإصدارات.', 'Could not open releases.'),
-          ),
-        ),
+        const SnackBar(content: Text('تعذّر فتح صفحة الإصدارات.')),
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${_text('تعذّر فتح صفحة الإصدارات:', 'Could not open releases:')} $error',
-          ),
-        ),
+        SnackBar(content: Text('تعذّر فتح صفحة الإصدارات: $error')),
       );
     }
   }

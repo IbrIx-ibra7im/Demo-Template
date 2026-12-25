@@ -13,7 +13,12 @@ typedef FileProgressCallback =
 
 class UpdateFileStore {
   static const _androidChannel = MethodChannel('com.ibrix.app/update');
-  final Dio _dio = Dio();
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
 
   Future<void> verifyFile({
     required String path,
@@ -78,7 +83,11 @@ class UpdateFileStore {
     final finalFile = File(
       '${directory.path}${Platform.pathSeparator}$safeName',
     );
-    final partFile = File('${finalFile.path}.part');
+    final shaPrefix = expectedSha256.toLowerCase().substring(
+      0,
+      expectedSha256.length >= 12 ? 12 : expectedSha256.length,
+    );
+    final partFile = File('${finalFile.path}.$shaPrefix.part');
 
     for (final candidate in [finalFile, partFile]) {
       if (await candidate.exists() &&
@@ -166,6 +175,9 @@ class UpdateFileStore {
               : contentLength + resumedBytes);
       var receivedBytes = resumedBytes;
       var previousBytes = resumedBytes;
+      if (totalBytes > 0) {
+        onProgress(receivedBytes, totalBytes, 0);
+      }
       IOSink? sink;
       try {
         sink = partFile.openWrite(
@@ -181,9 +193,11 @@ class UpdateFileStore {
           }
           sink.add(chunk);
           receivedBytes += chunk.length;
+          final sessionBytes = receivedBytes - resumedBytes;
           final elapsed = stopwatch.elapsedMicroseconds / 1000000;
-          final speed = elapsed > 0 ? receivedBytes / elapsed : 0.0;
-          if (receivedBytes - previousBytes >= 64 * 1024 ||
+          final speed = elapsed > 0 ? sessionBytes / elapsed : 0.0;
+          if (previousBytes == resumedBytes ||
+              receivedBytes - previousBytes >= 64 * 1024 ||
               (totalBytes > 0 && receivedBytes >= totalBytes)) {
             onProgress(receivedBytes, totalBytes, speed);
             previousBytes = receivedBytes;
@@ -193,10 +207,11 @@ class UpdateFileStore {
       } finally {
         await sink?.close();
       }
+      final finalSessionBytes = receivedBytes - resumedBytes;
       onProgress(
         receivedBytes,
         totalBytes,
-        receivedBytes /
+        finalSessionBytes /
             (stopwatch.elapsedMicroseconds / 1000000).clamp(
               0.001,
               double.infinity,

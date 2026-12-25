@@ -6,60 +6,36 @@ import 'screens/home_screen.dart';
 const _brandBlue = Color(0xFF172B4D);
 const _brandTeal = Color(0xFF24C7B4);
 
-class IbrixApp extends StatefulWidget {
-  const IbrixApp({super.key, required this.preferences});
+class IbrixApp extends StatelessWidget {
+  const IbrixApp({super.key, this.preferences});
 
-  final SharedPreferences preferences;
-
-  @override
-  State<IbrixApp> createState() => _IbrixAppState();
-}
-
-class _IbrixAppState extends State<IbrixApp> {
-  late bool _isDark;
-  late bool _isArabic;
-
-  @override
-  void initState() {
-    super.initState();
-    _isDark = widget.preferences.getBool('darkMode') ?? false;
-    _isArabic = widget.preferences.getBool('arabic') ?? true;
-  }
+  final SharedPreferences? preferences;
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings(_isArabic);
+    const strings = AppStrings();
     return MaterialApp(
       title: 'IBRIX',
       debugShowCheckedModeBanner: false,
-      themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
-      theme: _buildTheme(Brightness.light),
-      darkTheme: _buildTheme(Brightness.dark),
-      home: HomeScreen(
-        strings: strings,
-        isDark: _isDark,
-        isArabic: _isArabic,
-        onDarkModeChanged: (value) {
-          setState(() => _isDark = value);
-          widget.preferences.setBool('darkMode', value);
-        },
-        onLanguageChanged: (value) {
-          setState(() => _isArabic = value);
-          widget.preferences.setBool('arabic', value);
-        },
+      locale: const Locale('ar'),
+      themeMode: ThemeMode.light,
+      theme: _buildTheme(),
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
       ),
+      home: const HomeScreen(strings: strings),
     );
   }
 }
 
-ThemeData _buildTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
+ThemeData _buildTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: _brandTeal,
-    brightness: brightness,
-    primary: dark ? const Color(0xFF55D9C9) : _brandBlue,
+    brightness: Brightness.light,
+    primary: _brandBlue,
     secondary: _brandTeal,
-    surface: dark ? const Color(0xFF111827) : const Color(0xFFF7F9FC),
+    surface: const Color(0xFFF7F9FC),
   );
   return ThemeData(
     useMaterial3: true,
@@ -72,7 +48,7 @@ ThemeData _buildTheme(Brightness brightness) {
       centerTitle: false,
     ),
     cardTheme: CardThemeData(
-      color: dark ? const Color(0xFF1C2738) : Colors.white,
+      color: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
@@ -80,50 +56,34 @@ ThemeData _buildTheme(Brightness brightness) {
 }
 
 class AppStrings {
-  const AppStrings(this.isArabic);
-
-  final bool isArabic;
+  const AppStrings();
 
   String get appName => 'IBRIX';
-  String get home => isArabic ? 'الرئيسية' : 'Home';
-  String get settings => isArabic ? 'الإعدادات' : 'Settings';
-  String get back => isArabic ? 'رجوع' : 'Back';
-  String get refresh => isArabic ? 'تحديث' : 'Refresh';
-  String get loading =>
-      isArabic ? 'جارٍ تحميل الموقع...' : 'Loading website...';
-  String get connectionTitle =>
-      isArabic ? 'تعذّر الاتصال بالإنترنت' : 'You’re offline';
-  String get connectionMessage => isArabic
-      ? 'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.'
-      : 'Check your internet connection and try again.';
-  String get tryAgain => isArabic ? 'إعادة المحاولة' : 'Try again';
-  String get darkMode => isArabic ? 'الوضع الداكن' : 'Dark mode';
-  String get language => isArabic ? 'اللغة' : 'Language';
-  String get arabic => 'العربية';
-  String get english => 'English';
-  String get share => isArabic ? 'مشاركة التطبيق' : 'Share app';
-  String get rate => isArabic ? 'تقييم التطبيق' : 'Rate app';
-  String get about => isArabic ? 'حول التطبيق' : 'About';
-  String get privacy => isArabic ? 'سياسة الخصوصية' : 'Privacy policy';
-  String get menu => isArabic ? 'القائمة' : 'Menu';
-  String get designer => isArabic ? 'مصمم الموقع' : 'Website designer';
-  String get designerName =>
-      isArabic ? 'إبراهيم أسامة إبراهيم' : 'Ibrahim Osama Ibrahim';
-  String get siteInformation =>
-      isArabic ? 'معلومات الموقع' : 'Website information';
-  String get website => isArabic ? 'زيارة الموقع' : 'Visit website';
-  String get version => isArabic ? 'الإصدار' : 'Version';
-  String get developer => isArabic ? 'المطوّر' : 'Developer';
-  String get downloadStarted =>
-      isArabic ? 'بدأ تنزيل الملف. ستصلك إشعارات التقدم.' : 'Download started.';
-  String get downloadFailed =>
-      isArabic ? 'تعذّر بدء التنزيل.' : 'Could not start the download.';
-  String get openLinkFailed =>
-      isArabic ? 'تعذّر فتح الرابط.' : 'Could not open this link.';
-  String get aboutDescription => isArabic
-      ? 'IBRIX منصة لاستعراض برامج سطح المكتب وتطبيقات أندرويد، والتعرّف على مميزاتها والوصول إلى روابط التحميل.'
-      : 'IBRIX is a hub for discovering desktop software and Android apps, learning about their features, and finding download links.';
-  String get privacyDescription => isArabic
-      ? 'يعرض التطبيق موقع IBRIX داخل WebView. لا يجمع التطبيق معلومات شخصية ولا يستخدم أدوات تحليل أو تتبع. قد يعالج الموقع البيانات وفق سياسة الخصوصية الخاصة به، كما قد تسجل خدمة الاستضافة معلومات تقنية أساسية لتقديم الموقع.'
-      : 'This app displays the IBRIX website in a WebView. The app does not collect personal information or use analytics or tracking. The website may process data under its own privacy policy, and its hosting provider may record basic technical information to serve the site.';
+  String get home => 'الرئيسية';
+  String get settings => 'الإعدادات';
+  String get notifications => 'الإشعارات';
+  String get back => 'رجوع';
+  String get refresh => 'تحديث';
+  String get loading => 'جارٍ تحميل الموقع...';
+  String get connectionTitle => 'تعذّر الاتصال بالإنترنت';
+  String get connectionMessage =>
+      'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
+  String get tryAgain => 'إعادة المحاولة';
+  String get share => 'مشاركة التطبيق';
+  String get rate => 'تقييم التطبيق';
+  String get about => 'حول التطبيق';
+  String get privacy => 'سياسة الخصوصية';
+  String get menu => 'القائمة';
+  String get designer => 'مصمم الموقع';
+  String get designerName => 'إبراهيم أسامة إبراهيم';
+  String get siteInformation => 'معلومات الموقع';
+  String get version => 'الإصدار';
+  String get developer => 'المطوّر';
+  String get downloadStarted => 'بدأ تنزيل الملف. ستصلك إشعارات التقدم.';
+  String get downloadFailed => 'تعذّر بدء التنزيل.';
+  String get openLinkFailed => 'تعذّر فتح الرابط.';
+  String get aboutDescription =>
+      'IBRIX منصة لاستعراض برامج سطح المكتب وتطبيقات أندرويد، والتعرّف على مميزاتها والوصول إلى روابط التحميل.';
+  String get privacyDescription =>
+      'يعرض التطبيق موقع IBRIX داخل WebView. لا يجمع التطبيق معلومات شخصية ولا يستخدم أدوات تحليل أو تتبع. قد يعالج الموقع البيانات وفق سياسة الخصوصية الخاصة به، كما قد تسجل خدمة الاستضافة معلومات تقنية أساسية لتقديم الموقع.';
 }
