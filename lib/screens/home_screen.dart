@@ -11,7 +11,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../app.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
-import '../widgets/brand_mark.dart';
 import 'notifications_screen.dart';
 import 'settings_screen.dart';
 
@@ -309,35 +308,47 @@ class _HomeScreenState extends State<HomeScreen> {
         // In Arabic (RTL), `drawer` opens from the right side.
         drawer: _buildDrawer(strings),
         appBar: AppBar(
-          leadingWidth: 62,
-          titleSpacing: 4,
-          leading: Center(
-            child: _NavIconButton(
-              tooltip: strings.menu,
-              icon: Icons.menu_rounded,
-              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-            ),
-          ),
-          title: const BrandMark(size: 30, showWordmark: true),
-          actions: [
-            ValueListenableBuilder<int>(
-              valueListenable: NotificationService.instance.unreadCountNotifier,
-              builder: (context, unread, _) => _NavIconButton(
-                tooltip: strings.notifications,
-                icon: unread > 0
-                    ? Icons.notifications_active_outlined
-                    : Icons.notifications_outlined,
-                badgeCount: unread,
-                onPressed: _openNotifications,
+          leadingWidth: 68,
+          leading: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: Center(
+              child: Builder(
+                builder: (scaffoldContext) => _NavIconButton(
+                  tooltip: strings.menu,
+                  icon: Icons.menu_rounded,
+                  onPressed: () {
+                    final scaffold =
+                        _scaffoldKey.currentState ??
+                        Scaffold.maybeOf(scaffoldContext);
+                    if (scaffold == null) return;
+                    if (scaffold.isDrawerOpen) {
+                      scaffold.closeDrawer();
+                    } else {
+                      scaffold.openDrawer();
+                    }
+                  },
+                ),
               ),
             ),
-            const SizedBox(width: 8),
-            _NavIconButton(
-              tooltip: strings.refresh,
-              icon: Icons.refresh_rounded,
-              onPressed: _loadSite,
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: Center(
+                child: ValueListenableBuilder<int>(
+                  valueListenable:
+                      NotificationService.instance.unreadCountNotifier,
+                  builder: (context, unread, _) => _NavIconButton(
+                    tooltip: strings.notifications,
+                    icon: unread > 0
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_outlined,
+                    badgeCount: unread,
+                    onPressed: _openNotifications,
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(width: 12),
           ],
         ),
         body: Column(
@@ -467,8 +478,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const BrandMark(size: 30, showWordmark: true),
-                      const SizedBox(height: 8),
+                      Text(
+                        strings.appName,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          letterSpacing: 1.8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Text(
                         'ibrix-ibra7im.github.io',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -534,7 +551,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: Color(0xFF94A3B8),
                           ),
                     onTap: () {
-                      Navigator.of(context).pop();
+                      _scaffoldKey.currentState?.closeDrawer();
                       _openNotifications();
                     },
                   ),
@@ -549,7 +566,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: Color(0xFF94A3B8),
                   ),
                   onTap: () {
-                    Navigator.of(context).pop();
+                    _scaffoldKey.currentState?.closeDrawer();
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => SettingsScreen(strings: strings),
@@ -618,55 +635,55 @@ class _NavIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onPressed,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: [
-                Icon(icon, color: const Color(0xFF172B4D), size: 21),
-                if (badgeCount > 0)
-                  Positioned(
-                    top: -3,
-                    left: -3,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1.5,
-                      ),
-                      constraints: const BoxConstraints(minWidth: 18),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      child: Text(
-                        badgeCount > 9 ? '9+' : '$badgeCount',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 10.5,
-                          height: 1.1,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          constraints: const BoxConstraints.tightFor(width: 42, height: 42),
+          padding: EdgeInsets.zero,
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0xFFF1F5F9),
+            foregroundColor: const Color(0xFF172B4D),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
+          icon: Icon(icon, size: 22),
         ),
-      ),
+        if (badgeCount > 0)
+          Positioned(
+            top: -3,
+            left: -3,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 5,
+                  vertical: 1.5,
+                ),
+                constraints: const BoxConstraints(minWidth: 18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: Text(
+                  badgeCount > 9 ? '9+' : '$badgeCount',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 10.5,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
