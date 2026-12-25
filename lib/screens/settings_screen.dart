@@ -145,16 +145,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: const Text('التفاصيل'),
                     ),
                   ),
-                  const Divider(height: 1, indent: 56),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: UpdateService.autoCheckEnabledNotifier,
-                    builder: (context, enabled, _) => SwitchListTile(
-                      secondary: const Icon(Icons.autorenew_rounded),
-                      title: const Text('الفحص التلقائي عند التشغيل'),
-                      value: enabled,
-                      onChanged: UpdateService.instance.setAutoCheckEnabled,
+                  if (!AppConfig.forceAllUpdates) ...[
+                    const Divider(height: 1, indent: 56),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: UpdateService.autoCheckEnabledNotifier,
+                      builder: (context, enabled, _) => SwitchListTile(
+                        secondary: const Icon(Icons.autorenew_rounded),
+                        title: const Text('الفحص التلقائي عند التشغيل'),
+                        value: enabled,
+                        onChanged: UpdateService.instance.setAutoCheckEnabled,
+                      ),
                     ),
-                  ),
+                  ],
                   const Divider(height: 1, indent: 56),
                   ListTile(
                     leading: const Icon(Icons.search_rounded),

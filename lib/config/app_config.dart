@@ -134,6 +134,9 @@ class AppConfig {
   /// تفعيل نظام التحديثات من GitHub Releases
   static const bool enableUpdates = true;
 
+  /// جعل جميع التحديثات المتاحة إجبارية وتُعرض مباشرة في الشاشة الرئيسية
+  static const bool forceAllUpdates = true;
+
   /// تفعيل نظام الإشعارات من ملف notifications.json على GitHub
   static const bool enableNotifications = true;
 

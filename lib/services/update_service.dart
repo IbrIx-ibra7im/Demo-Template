@@ -601,6 +601,7 @@ class UpdateService {
         ? newerVersion && versionCode! > currentVersionCode
         : newerVersion;
     final mandatory =
+        AppConfig.forceAllUpdates ||
         forceUpdate ||
         (minimumSupportedVersion != null &&
             isNewerVersion(minimumSupportedVersion, currentVersion));
@@ -977,10 +978,19 @@ String formatUpdateError(Object error) {
   return raw.replaceFirst(RegExp(r'^[A-Za-z0-9_]+Exception:\s*'), '').trim();
 }
 
-Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
+bool _updateDialogOpen = false;
+
+Future<void> checkUpdate(
+  BuildContext context, {
+  bool manual = false,
+  bool? bypassCache,
+}) async {
   final service = UpdateService.instance;
+  if (_updateDialogOpen) return;
   try {
-    final info = await service.checkForUpdate(bypassCache: manual);
+    final info = await service.checkForUpdate(
+      bypassCache: bypassCache ?? (manual || AppConfig.forceAllUpdates),
+    );
     if (!context.mounted) return;
     if (info == null) {
       if (manual) {
@@ -1002,11 +1012,17 @@ Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
       }
       return;
     }
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => UpdateDialog(info: info, service: service),
-    );
+    if (_updateDialogOpen) return;
+    _updateDialogOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => UpdateDialog(info: info, service: service),
+      );
+    } finally {
+      _updateDialogOpen = false;
+    }
   } on NoPublishedReleaseException catch (error) {
     if (context.mounted && manual) {
       ScaffoldMessenger.of(

@@ -24,7 +24,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _downloadChannel = MethodChannel(AppConfig.downloadsMethodChannel);
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -49,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = WebViewController();
     unawaited(_initWebView());
     if (!kIsWeb) {
@@ -217,10 +218,25 @@ class _HomeScreenState extends State<HomeScreen> {
     _splashTimeoutTimer = null;
   }
 
-  Future<void> _runStartupUpdateCheck() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        AppConfig.enableUpdates &&
+        AppConfig.forceAllUpdates) {
+      unawaited(_runStartupUpdateCheck(forceFresh: false));
+    }
+  }
+
+  Future<void> _runStartupUpdateCheck({bool forceFresh = true}) async {
     await UpdateService.initialize();
-    if (!mounted || !UpdateService.autoCheckEnabledNotifier.value) return;
-    await checkUpdate(context);
+    if (!mounted) return;
+    if (!AppConfig.forceAllUpdates &&
+        !UpdateService.autoCheckEnabledNotifier.value) {
+      return;
+    }
+    if (!forceFresh && !AppConfig.forceAllUpdates) return;
+    await checkUpdate(context, bypassCache: forceFresh);
   }
 
   Future<void> _loadAppVersion() async {
@@ -440,6 +456,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _notificationsTimer?.cancel();
     _splashTimeoutTimer?.cancel();
     _startupChecksTimer?.cancel();
