@@ -302,7 +302,7 @@ class UpdateService {
       if (latestResponse.statusCode == 200) {
         final latestRelease = _asMap(
           jsonDecode(latestResponse.body),
-          'GitHub release',
+          'بيانات الإصدار',
         );
         if (!_isDraftOrPrerelease(latestRelease)) {
           final tag = _optionalString(latestRelease['tag_name']);
@@ -362,7 +362,7 @@ class UpdateService {
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! List) {
-      throw const FormatException('GitHub releases response is not a list.');
+      throw const FormatException('بيانات الإصدارات غير صالحة.');
     }
     return decoded
         .whereType<Map>()
@@ -508,7 +508,7 @@ class UpdateService {
       if (!_semverPattern.hasMatch(version) ||
           cleanVersion(version) != cleanVersion(tagName)) {
         throw const FormatException(
-          'نسخة update.json لا تطابق tag_name في GitHub Release.',
+          'نسخة update.json لا تطابق وسم الإصدار.',
         );
       }
       minimumSupportedVersion = _requiredString(
@@ -902,7 +902,7 @@ class UpdateService {
     if (uri.host != 'github.com' ||
         !uri.path.startsWith(expectedPrefix) ||
         uri.pathSegments.length < 5) {
-      throw FormatException('$label must be a release download on github.com.');
+      throw FormatException('$label رابط ملف التحديث غير صالح.');
     }
     return uri;
   }
@@ -918,7 +918,7 @@ class UpdateService {
     if (uri.host != 'api.github.com' ||
         !uri.path.startsWith(AppConfig.releaseAssetApiPrefix)) {
       throw const FormatException(
-        'asset API URL is not a trusted GitHub asset.',
+        'رابط ملف التحديث غير موثوق.',
       );
     }
     return uri;

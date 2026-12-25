@@ -325,7 +325,7 @@ class NotificationService {
       }
       if (response.statusCode == 404) {
         throw FormatException(
-          'لم يتم إنشاء ملف ${AppConfig.notificationsFileName} على GitHub بعد.',
+          'لم يتم إنشاء ملف ${AppConfig.notificationsFileName} بعد.',
         );
       }
     } catch (error) {
@@ -345,13 +345,13 @@ class NotificationService {
         .timeout(AppConfig.requestTimeout);
     if (apiResponse.statusCode != 200) {
       throw http.ClientException(
-        'تعذّر جلب الإشعارات من GitHub (HTTP ${apiResponse.statusCode}).',
+        'تعذّر جلب الإشعارات (HTTP ${apiResponse.statusCode}).',
         apiUri,
       );
     }
     final payload = jsonDecode(utf8.decode(apiResponse.bodyBytes));
     if (payload is! Map || payload['content'] is! String) {
-      throw const FormatException('صيغة استجابة GitHub للإشعارات غير صالحة.');
+      throw const FormatException('صيغة الاستجابة غير صالحة.');
     }
     final normalized = (payload['content'] as String).replaceAll('\n', '').trim();
     return utf8.decode(base64Decode(normalized));

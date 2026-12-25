@@ -31,7 +31,10 @@ class _HomeScreenState extends State<HomeScreen> {
   late final WebViewController _controller;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   Timer? _notificationsTimer;
+  Timer? _splashTimeoutTimer;
+  Timer? _startupChecksTimer;
   bool _isLoading = true;
+  bool _showSplashOverlay = true;
   bool _isOffline = false;
   bool _hasLoadError = false;
   bool _canGoBack = false;
@@ -51,15 +54,20 @@ class _HomeScreenState extends State<HomeScreen> {
         ..setNavigationDelegate(
           NavigationDelegate(
             onProgress: (progress) {
-              if (mounted) setState(() => _progress = progress);
+              if (!mounted) return;
+              setState(() {
+                _progress = progress;
+                if (progress >= 65 && _showSplashOverlay) {
+                  _dismissSplashOverlay();
+                }
+              });
             },
             onPageStarted: (_) {
-              if (mounted) {
-                setState(() {
-                  _isLoading = true;
-                  _hasLoadError = false;
-                });
-              }
+              if (!mounted) return;
+              setState(() {
+                _isLoading = true;
+                _hasLoadError = false;
+              });
             },
             onPageFinished: (_) => _pageLoaded(),
             onWebResourceError: (error) {
@@ -72,14 +80,26 @@ class _HomeScreenState extends State<HomeScreen> {
             onNavigationRequest: _handleNavigation,
           ),
         );
+      // Start loading immediately instead of waiting for connectivity plugin.
+      _siteRequested = true;
+      unawaited(_controller.loadRequest(Uri.parse(AppConfig.websiteUrl)));
+      // Never keep the user stuck on the splash overlay on slow third-party assets.
+      _splashTimeoutTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted && _showSplashOverlay) {
+          setState(_dismissSplashOverlay);
+        }
+      });
+    } else {
+      _showSplashOverlay = false;
+      _isLoading = false;
     }
     _watchConnectivity();
     _loadAppVersion();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Defer background update & notification requests so WebView loads first.
+    _startupChecksTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
-      if (AppConfig.enableUpdates &&
-          UpdateService.autoCheckEnabledNotifier.value) {
-        checkUpdate(context);
+      if (AppConfig.enableUpdates) {
+        unawaited(_runStartupUpdateCheck());
       }
       if (AppConfig.enableNotifications) {
         unawaited(_checkNotifications());
@@ -91,6 +111,18 @@ class _HomeScreenState extends State<HomeScreen> {
         (_) => unawaited(_checkNotifications()),
       );
     }
+  }
+
+  void _dismissSplashOverlay() {
+    _showSplashOverlay = false;
+    _splashTimeoutTimer?.cancel();
+    _splashTimeoutTimer = null;
+  }
+
+  Future<void> _runStartupUpdateCheck() async {
+    await UpdateService.initialize();
+    if (!mounted || !UpdateService.autoCheckEnabledNotifier.value) return;
+    await checkUpdate(context);
   }
 
   Future<void> _loadAppVersion() async {
@@ -148,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _isOffline = true;
         _isLoading = false;
+        _dismissSplashOverlay();
       });
       return;
     }
@@ -243,6 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _isLoading = false;
       _isOffline = false;
       _hasLoadError = false;
+      _dismissSplashOverlay();
     });
     _updateBackAvailability();
   }
@@ -252,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _isLoading = false;
       _hasLoadError = true;
+      _dismissSplashOverlay();
     });
   }
 
@@ -286,6 +321,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _notificationsTimer?.cancel();
+    _splashTimeoutTimer?.cancel();
+    _startupChecksTimer?.cancel();
     _connectivitySubscription?.cancel();
     super.dispose();
   }
@@ -372,7 +409,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Stack(
                 children: [
                   WebViewWidget(controller: _controller),
-                  if (!kIsWeb && _isLoading && !_isOffline)
+                  if (!kIsWeb && _showSplashOverlay && !_isOffline)
                     _SplashOverlay(strings: strings, progress: _progress),
                   if (_isOffline || _hasLoadError)
                     _ConnectionPanel(strings: strings, onRetry: _retry),

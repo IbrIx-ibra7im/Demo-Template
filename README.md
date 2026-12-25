@@ -150,9 +150,9 @@ python -m unittest discover -s tooling -p "test_*.py"
 
 ### تحميل ملف APK الجاهز
 
-- **الملف:** [`releases/ibrix-v1.0.0-android.apk`](releases/ibrix-v1.0.0-android.apk) (`48.74 MB`)
+- **الملف:** [`releases/ibrix-v1.0.0-android.apk`](releases/ibrix-v1.0.0-android.apk) (`48.82 MB`)
 - **ملف التحقق:** [`releases/ibrix-v1.0.0-android.apk.sha256`](releases/ibrix-v1.0.0-android.apk.sha256)
-- **SHA-256:** `dd714b44ef425ad2d02106460b71e8a82587f23f063ac2a6c891ce80ec410613`
+- **SHA-256:** `4e6a0f0b05a7cd78cdbf2ab435f319530fccdaaf16bb8e87f0ea2bbf3cb205e7`
 
 > ملاحظة: هذا الملف مبني بوضع `release` لكنه موقّع بمفتاح التطوير المحلي (debug keystore) حتى يتم إعداد أسرار توقيع Release في GitHub Actions.
 

@@ -344,7 +344,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             const SizedBox(height: 6),
                             Text(
                               items.isEmpty
-                                  ? 'ستظهر هنا أي إشعارات أو أخبار جديدة فور نشرها على GitHub.'
+                                  ? 'ستظهر هنا الإشعارات والأخبار الجديدة عند توفرها.'
                                   : 'جرّب اختيار تبويب آخر لعرض بقية الإشعارات.',
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.bodyMedium
