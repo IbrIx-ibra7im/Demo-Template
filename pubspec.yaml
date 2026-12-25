@@ -70,6 +70,7 @@ flutter:
 
   assets:
     - assets/images/ibrahim_osama_ibrahim.jpeg
+    - assets/images/ibrix_icon.jpg
 
   fonts:
     - family: Tajawal

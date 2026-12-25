@@ -5,11 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
 import '../config/app_config.dart';
-import '../services/notification_service.dart';
 import '../services/update_service.dart';
-import '../widgets/brand_mark.dart';
 import 'information_screen.dart';
-import 'notifications_screen.dart';
 import 'update_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -67,74 +64,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(strings.settings)),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
-          const Center(child: BrandMark(size: 66)),
-          const SizedBox(height: 12),
-          Center(
-            child: Text(
-              strings.appTagline,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-          const SizedBox(height: 24),
-          if (AppConfig.enableNotifications) ...[
-            _SectionLabel(title: strings.notifications),
-            Card(
-              child: Column(
-                children: [
-                  ValueListenableBuilder<bool>(
-                    valueListenable:
-                        NotificationService.instance.enabledNotifier,
-                    builder: (context, enabled, _) => SwitchListTile(
-                      secondary: const Icon(
-                        Icons.notifications_active_outlined,
-                      ),
-                      title: const Text('تفعيل إشعارات التطبيق'),
-                      subtitle: const Text(
-                        'استقبال التنبيهات المرسلة من GitHub',
-                      ),
-                      value: enabled,
-                      onChanged: NotificationService.instance.setEnabled,
-                    ),
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  ValueListenableBuilder<int>(
-                    valueListenable:
-                        NotificationService.instance.unreadCountNotifier,
-                    builder: (context, unread, _) => ListTile(
-                      leading: const Icon(Icons.inbox_outlined),
-                      title: const Text('عرض الإشعارات'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (unread > 0)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 6),
-                              child: Text(
-                                '$unread غير مقروء',
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          const Icon(Icons.chevron_left_rounded),
-                        ],
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const NotificationsScreen(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-          _SectionLabel(title: strings.appName),
+          const _SectionLabel(title: 'التطبيق'),
           Card(
             child: Column(
               children: [
@@ -217,15 +149,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          Center(
-            child: Text(
-              '${strings.designer}: ${strings.designerName}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
         ],
       ),
     );

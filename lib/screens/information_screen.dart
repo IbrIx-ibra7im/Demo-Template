@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app.dart';
-import '../widgets/brand_mark.dart';
 
 class InformationScreen extends StatelessWidget {
   const InformationScreen({
@@ -22,26 +21,23 @@ class InformationScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const SizedBox(height: 22),
-          const Center(child: BrandMark(size: 74)),
-          const SizedBox(height: 32),
+          const SizedBox(height: 12),
           Text(
             title,
             style: Theme.of(context).textTheme.headlineSmall,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
-          Text(
-            description,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.7),
-            textAlign: TextAlign.right,
-          ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 18),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.person_outline_rounded),
-              title: Text(strings.designer),
-              subtitle: Text(strings.designerName),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                description,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.copyWith(height: 1.75),
+                textAlign: TextAlign.right,
+              ),
             ),
           ),
         ],

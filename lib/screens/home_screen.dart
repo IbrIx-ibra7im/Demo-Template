@@ -386,7 +386,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildDrawer(AppStrings strings) {
-    final scheme = Theme.of(context).colorScheme;
     return Drawer(
       child: Column(
         children: [
@@ -455,19 +454,59 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      strings.designerName,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      strings.designer,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: .88),
+                    const SizedBox(height: 16),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: .15),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: .28),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(9),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x2E000000),
+                                    blurRadius: 8,
+                                    offset: Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(9),
+                                child: Image.asset(
+                                  AppConfig.brandIconAsset,
+                                  width: 28,
+                                  height: 28,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              strings.appName,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 18,
+                                    letterSpacing: 2.2,
+                                    height: 1.1,
+                                  ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -479,110 +518,27 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
               children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
-                  child: Text(
-                    strings.siteInformation,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: scheme.primary,
-                    ),
+                _DrawerMenuTile(
+                  icon: Icons.chat_rounded,
+                  iconColor: const Color(0xFF16A34A),
+                  iconBackground: const Color(0xFFF0FDF4),
+                  iconBorderColor: const Color(0xFFBBF7D0),
+                  title: 'واتساب',
+                  subtitle: 'تواصل معنا مباشرة',
+                  trailing: const Icon(
+                    Icons.chevron_left_rounded,
+                    color: Color(0xFF94A3B8),
                   ),
+                  onTap: () {
+                    _scaffoldKey.currentState?.closeDrawer();
+                    unawaited(_openExternal(Uri.parse(AppConfig.whatsappUrl)));
+                  },
                 ),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppConfig.surfaceColor,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppConfig.borderColor),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.appName,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          letterSpacing: 1.8,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        AppConfig.websiteHost,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppConfig.secondaryDarkColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        strings.aboutDescription,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: const Color(0xFF475569),
-                          height: 1.55,
-                        ),
-                        textAlign: TextAlign.right,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
-                  child: Text(
-                    'التنقل',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: scheme.primary,
-                    ),
-                  ),
-                ),
-                if (AppConfig.enableNotifications) ...[
-                  ValueListenableBuilder<int>(
-                    valueListenable:
-                        NotificationService.instance.unreadCountNotifier,
-                    builder: (context, unread, _) => _DrawerMenuTile(
-                      icon: unread > 0
-                          ? Icons.notifications_active_outlined
-                          : Icons.notifications_outlined,
-                      title: strings.notifications,
-                      subtitle: unread > 0
-                          ? 'لديك $unread إشعار غير مقروء'
-                          : 'استعراض التنبيهات والأخبار',
-                      trailing: unread > 0
-                          ? Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppConfig.unreadBadgeColor,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                unread > 9 ? '9+' : '$unread',
-                                style: const TextStyle(
-                                  fontFamily: AppConfig.fontFamily,
-                                  fontSize: 12,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            )
-                          : const Icon(
-                              Icons.chevron_left_rounded,
-                              color: Color(0xFF94A3B8),
-                            ),
-                      onTap: () {
-                        _scaffoldKey.currentState?.closeDrawer();
-                        _openNotifications();
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
+                const SizedBox(height: 8),
                 _DrawerMenuTile(
                   icon: Icons.settings_outlined,
                   title: strings.settings,
-                  subtitle: 'التحديثات والإشعارات وحول التطبيق',
+                  subtitle: 'التحديثات وحول التطبيق',
                   trailing: const Icon(
                     Icons.chevron_left_rounded,
                     color: Color(0xFF94A3B8),
@@ -599,29 +555,24 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          const Divider(),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                children: [
-                  Text(
-                    strings.appName,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: const Color(0xFF64748B),
-                    ),
+          if (_appVersion.isNotEmpty) ...[
+            const Divider(),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                child: Center(
+                  child: Text(
+                    'الإصدار $_appVersion',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const Spacer(),
-                  if (_appVersion.isNotEmpty)
-                    Text(
-                      'الإصدار $_appVersion',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -717,6 +668,9 @@ class _DrawerMenuTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.trailing,
+    this.iconColor = AppConfig.secondaryDarkColor,
+    this.iconBackground = const Color(0xFFF0FDFA),
+    this.iconBorderColor = const Color(0xFFCCFBF1),
   });
 
   final IconData icon;
@@ -724,6 +678,9 @@ class _DrawerMenuTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final Widget? trailing;
+  final Color iconColor;
+  final Color iconBackground;
+  final Color iconBorderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -741,13 +698,13 @@ class _DrawerMenuTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDFA),
+                  color: iconBackground,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCCFBF1)),
+                  border: Border.all(color: iconBorderColor),
                 ),
                 child: Icon(
                   icon,
-                  color: AppConfig.secondaryDarkColor,
+                  color: iconColor,
                   size: 21,
                 ),
               ),
