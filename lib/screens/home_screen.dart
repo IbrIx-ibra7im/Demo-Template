@@ -583,109 +583,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Color(0x33000000),
-                                blurRadius: 10,
-                                offset: Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: AppConfig.designerAvatarAsset.isNotEmpty
-                              ? const CircleAvatar(
-                                  radius: 34,
-                                  backgroundImage: AssetImage(
-                                    AppConfig.designerAvatarAsset,
-                                  ),
-                                )
-                              : const CircleAvatar(
-                                  radius: 34,
-                                  backgroundColor: AppConfig.surfaceColor,
-                                  child: Icon(
-                                    Icons.person_rounded,
-                                    size: 34,
-                                    color: AppConfig.primaryColor,
-                                  ),
-                                ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: IconButton(
+                        tooltip: 'إغلاق القائمة',
+                        onPressed: () =>
+                            _scaffoldKey.currentState?.closeDrawer(),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: .16),
+                          foregroundColor: Colors.white,
                         ),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'إغلاق القائمة',
-                          onPressed: () =>
-                              _scaffoldKey.currentState?.closeDrawer(),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(alpha: .16),
-                            foregroundColor: Colors.white,
-                          ),
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .15),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: .28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(9),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x2E000000),
-                                    blurRadius: 8,
-                                    offset: Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(9),
-                                child: Image.asset(
-                                  AppConfig.brandIconAsset,
-                                  width: 28,
-                                  height: 28,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              strings.appName,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 18,
-                                    letterSpacing: 2.2,
-                                    height: 1.1,
-                                  ),
-                            ),
-                          ],
-                        ),
+                        icon: const Icon(Icons.close_rounded, size: 20),
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x28000000),
+                            blurRadius: 14,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: AppConfig.designerAvatarAsset.isNotEmpty
+                          ? Image.asset(
+                              AppConfig.designerAvatarAsset,
+                              height: 64,
+                              fit: BoxFit.contain,
+                            )
+                          : const Icon(
+                              Icons.apps_rounded,
+                              size: 48,
+                              color: AppConfig.primaryColor,
+                            ),
                     ),
                   ],
                 ),

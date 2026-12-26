@@ -90,9 +90,8 @@ class AppConfig {
   /// المسمّى الظاهر أسفل الاسم
   static const String designerRole = 'مصمم الموقع';
 
-  /// مسار الصورة الشخصية داخل `assets/` (اتركه فارغاً '' لعرض أيقونة بديلة)
-  static const String designerAvatarAsset =
-      'assets/images/ibrahim_osama_ibrahim.jpeg';
+  /// مسار الشعار / الصورة الظاهرة في أعلى القائمة الجانبية
+  static const String designerAvatarAsset = 'assets/images/ibrix_logo.png';
 
   // ===========================================================================
   // 4) الألوان والخطوط (الهوية البصرية للتطبيق بالكامل)

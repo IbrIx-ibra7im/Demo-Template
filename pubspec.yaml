@@ -69,7 +69,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/ibrahim_osama_ibrahim.jpeg
+    - assets/images/ibrix_logo.png
     - assets/images/ibrix_icon.jpg
 
   fonts:
