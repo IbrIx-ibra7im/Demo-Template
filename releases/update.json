@@ -1,0 +1,13 @@
+{
+  "version": "1.2.0",
+  "versionCode": 1002000,
+  "minimumSupportedVersion": "1.0.0",
+  "forceUpdate": false,
+  "title": "IBRIX 1.2.0",
+  "description": "تحديث IBRIX للإصدار 1.2.0",
+  "apkUrl": "https://github.com/IbrIx-ibra7im/Demo-Template/releases/download/v1.2.0/ibrix-v1.2.0-android.apk",
+  "sha256": "33948cb5f6ed94c77fbe37a652ec97fcd4f2561c0dedae18b5e929502e11e8ca",
+  "releaseNotes": [
+    "تحديث الإصدار 1.2.0 بالأيقونة الجديدة والشعار الجديد"
+  ]
+}
