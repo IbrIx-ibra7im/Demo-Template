@@ -58,7 +58,7 @@ class UpdateFileStore {
     )) {
       await _deleteIfExists(file);
       throw const FormatException(
-        'The update file changed after download or failed integrity verification.',
+        'تغيّر ملف التحديث بعد التنزيل أو فشل التحقق من سلامته.',
       );
     }
   }
@@ -221,7 +221,7 @@ class UpdateFileStore {
       if (expectedSize != null && await partFile.length() != expectedSize) {
         await _deleteIfExists(partFile);
         throw const FormatException(
-          'The downloaded file size does not match the release.',
+          'حجم ملف التحديث الذي تم تنزيله لا يطابق حجم الإصدار.',
         );
       }
       if (!await _isValid(
@@ -232,7 +232,7 @@ class UpdateFileStore {
       )) {
         await _deleteIfExists(partFile);
         throw const FormatException(
-          'The update SHA-256 or APK signature is invalid.',
+          'فشل التحقق من سلامة ملف التحديث (بصمة SHA-256 غير مطابقة لملف update.json).',
         );
       }
       await partFile.rename(finalFile.path);
