@@ -1,14 +1,14 @@
 {
   "notifications": [
     {
-      "id": "announcement-001",
+      "id": "announcement-002",
       "title": "مرحباً بك في IBRIX",
       "body": "نحن سعداء بانضمامك إلينا! استمتع بتجربة استخدام سهلة ومميزة، وشكراً لثقتك بنا.",
       "type": "announcement",
       "createdAt": "2026-12-26T08:00:00Z"
     },
     {
-      "id": "important-002",
+      "id": "important-003",
       "title": " IBRIX ترقبوا المميزات الجديدة 🚀",
       "body": "نستعد لإطلاق مجموعة من المميزات والتحسينات الجديدة في تطبيق IBRIX قريباً. تابعونا، فالقادم أفضل بإذن الله!",
       "type": "announcement",
