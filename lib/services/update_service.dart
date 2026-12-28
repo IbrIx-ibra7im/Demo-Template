@@ -286,7 +286,7 @@ class UpdateService {
     if (!bypassCache) {
       final cached = _readCache();
       if (cached != null) {
-        if (_releaseSupportsCurrentPlatform(cached.release, cached.manifest)) {
+        if (_releaseSupportsCurrentPlatform(cached.release)) {
           return cached;
         }
         await _preferences!.remove(cachedReleaseKey);
@@ -327,9 +327,8 @@ class UpdateService {
     Object? lastError;
     for (final release in orderedCandidates) {
       try {
-        final manifest = await _readReleaseManifest(release);
-        if (!_releaseSupportsCurrentPlatform(release, manifest)) continue;
-        final payload = _ReleasePayload(release: release, manifest: manifest);
+        if (!_releaseSupportsCurrentPlatform(release)) continue;
+        final payload = _ReleasePayload(release: release);
         // Validate the payload before caching so broken releases are skipped.
         await _buildUpdateInfo(payload);
         await _writeCache(payload);
@@ -376,73 +375,8 @@ class UpdateService {
         .toList();
   }
 
-  Future<Map<String, dynamic>?> _readReleaseManifest(
-    Map<String, dynamic> release,
-  ) async {
-    final assets = _assets(release);
-    Map<String, dynamic>? manifestAsset;
-    for (final asset in assets) {
-      if (asset['name']?.toString().toLowerCase() ==
-          AppConfig.updateManifestName) {
-        manifestAsset = asset;
-        break;
-      }
-    }
-    if (manifestAsset == null) return null;
-
-    final manifestUri = _githubReleaseAssetUri(
-      manifestAsset['browser_download_url'],
-      'update.json URL',
-    );
-    final response = await _get(
-      manifestUri,
-      accept: 'application/json',
-    );
-    if (response.statusCode != 200) {
-      throw FormatException(
-        'تعذّر تحميل update.json (HTTP ${response.statusCode}).',
-      );
-    }
-    if (response.bodyBytes.length > 1024 * 1024) {
-      throw const FormatException('حجم update.json أكبر من الحد المسموح.');
-    }
-    return _asMap(jsonDecode(utf8.decode(response.bodyBytes)), 'update.json');
-  }
-
-  bool _releaseSupportsCurrentPlatform(
-    Map<String, dynamic> release,
-    Map<String, dynamic>? manifest,
-  ) {
-    final platform = _currentPlatform();
-    final manifestKey = switch (platform) {
-      _UpdatePlatform.android => 'apkUrl',
-      _UpdatePlatform.web => null,
-      _UpdatePlatform.other => null,
-    };
-    if (manifestKey != null && manifest?[manifestKey] != null) {
-      try {
-        _githubReleaseAssetUri(manifest![manifestKey], manifestKey);
-        return true;
-      } on FormatException {
-        return false;
-      }
-    }
-    // On Android, when update.json is present, require an explicit apkUrl so
-    // we do not fall back to an undeclared APK (e.g. app-debug.apk) whose
-    // versionCode/signing key will not match the manifest.
-    if (platform == _UpdatePlatform.android && manifest != null) {
-      return false;
-    }
-    if (platform == _UpdatePlatform.web && manifest != null && manifest['apkUrl'] != null) {
-      try {
-        _githubReleaseAssetUri(manifest['apkUrl'], 'apkUrl');
-        return true;
-      } on FormatException {
-        // Ignore invalid manifest URL on web fallback.
-      }
-    }
-    return _selectAsset(_assets(release), platform) != null;
-  }
+  bool _releaseSupportsCurrentPlatform(Map<String, dynamic> release) =>
+      _selectAsset(_assets(release), _currentPlatform()) != null;
 
   @visibleForTesting
   static List<Map<String, dynamic>> orderStableReleases(
@@ -487,106 +421,21 @@ class UpdateService {
     }
     final releaseUri = _httpsUri(release['html_url'], 'release URL');
     final assets = _assets(release);
-    final manifest = payload.manifest;
     final platform = _currentPlatform();
-
-    String version = tagName;
-    int? versionCode;
-    String? minimumSupportedVersion;
-    var forceUpdate = false;
-    var title =
-        _optionalString(manifest?['title']) ??
-        _optionalString(release['name']) ??
-        tagName;
-    var description = _optionalString(manifest?['description']) ?? '';
-    var notes = <String>[];
-    Uri? manifestDownloadUrl;
-    String? manifestHash;
-
-    if (manifest != null) {
-      version = _requiredString(manifest, 'version', 'version');
-      if (!_semverPattern.hasMatch(version) ||
-          cleanVersion(version) != cleanVersion(tagName)) {
-        throw const FormatException(
-          'نسخة update.json لا تطابق وسم الإصدار.',
-        );
-      }
-      minimumSupportedVersion = _requiredString(
-        manifest,
-        'minimumSupportedVersion',
-        'minimumSupportedVersion',
-      );
-      if (!_semverPattern.hasMatch(minimumSupportedVersion)) {
-        throw const FormatException(
-          'minimumSupportedVersion لا يطابق صيغة X.Y.Z.',
-        );
-      }
-      final rawCode = manifest['versionCode'];
-      if (rawCode is! int || rawCode <= 0) {
-        throw const FormatException(
-          'versionCode يجب أن يكون رقماً صحيحاً موجباً.',
-        );
-      }
-      versionCode = rawCode;
-      if (manifest['forceUpdate'] is! bool) {
-        throw const FormatException('forceUpdate يجب أن تكون قيمة منطقية.');
-      }
-      forceUpdate = manifest['forceUpdate'] as bool;
-      final rawNotes = manifest['releaseNotes'];
-      if (rawNotes != null) {
-        if (rawNotes is! List || rawNotes.any((item) => item is! String)) {
-          throw const FormatException('releaseNotes يجب أن تكون قائمة نصوص.');
-        }
-        notes = rawNotes.cast<String>();
-      }
-      final shaValue = manifest['sha256'];
-      if (shaValue != null &&
-          (shaValue is! String || !_sha256Pattern.hasMatch(shaValue))) {
-        throw const FormatException('sha256 يجب أن تحتوي بصمة SHA-256 صالحة.');
-      }
-      if (manifest['apkUrl'] != null) {
-        _githubReleaseAssetUri(manifest['apkUrl'], 'apkUrl');
-      }
-      final selectedAsset = _selectAsset(assets, platform);
-      final selectedName =
-          _optionalString(selectedAsset?['name'])?.toLowerCase() ?? '';
-      final isApkAsset =
-          platform == _UpdatePlatform.android ||
-          (platform == _UpdatePlatform.web && selectedName.endsWith('.apk'));
-      final platformUrl = isApkAsset ? manifest['apkUrl'] : null;
-      if (platformUrl != null) {
-        manifestDownloadUrl = _githubReleaseAssetUri(platformUrl, 'apkUrl');
-      }
-      manifestHash = isApkAsset ? _optionalString(manifest['sha256']) : null;
-      title = _optionalString(manifest['title']) ?? title;
-      description = _optionalString(manifest['description']) ?? description;
-    }
-
+    final version = cleanVersion(tagName);
+    final title = _optionalString(release['name']) ?? version;
     final selectedAsset = _selectAsset(assets, platform);
-    final explicitManifestUrl = manifestDownloadUrl;
-    final downloadUri =
-        explicitManifestUrl ??
-        (platform == _UpdatePlatform.web
-            ? _uriFromAsset(selectedAsset)
-            : _uriFromAsset(selectedAsset));
+    final downloadUri = _uriFromAsset(selectedAsset);
     if (downloadUri == null) {
       throw const FormatException('لا يوجد ملف تنزيل صالح لهذا الإصدار.');
     }
 
-    final matchedAsset = assets.where((asset) {
-      try {
-        return _uriFromAsset(asset) == downloadUri;
-      } on FormatException {
-        return false;
-      }
-    }).firstOrNull;
-    final assetApiUrl = matchedAsset == null
+    final assetApiUrl = selectedAsset == null
         ? null
-        : _apiAssetUri(matchedAsset['url']);
+        : _apiAssetUri(selectedAsset['url']);
+    final releaseBody = _optionalString(release['body']) ?? '';
     final expectedSha256 =
-        manifestHash ??
-        _assetDigest(matchedAsset) ??
-        _hashFromReleaseBody(_optionalString(release['body']) ?? '');
+        _assetDigest(selectedAsset) ?? _hashFromReleaseBody(releaseBody);
     final packageInfo = await PackageInfo.fromPlatform();
     final currentVersion = packageInfo.version;
     final parsedVersionCode = int.tryParse(packageInfo.buildNumber);
@@ -595,16 +444,8 @@ class UpdateService {
         'تعذّر تحديد رقم بناء التطبيق الحالي على Android.',
       );
     }
-    final currentVersionCode = parsedVersionCode ?? 0;
-    final newerVersion = isNewerVersion(version, currentVersion);
-    final hasUpdate = manifest != null && platform == _UpdatePlatform.android
-        ? newerVersion && versionCode! > currentVersionCode
-        : newerVersion;
-    final mandatory =
-        AppConfig.forceAllUpdates ||
-        forceUpdate ||
-        (minimumSupportedVersion != null &&
-            isNewerVersion(minimumSupportedVersion, currentVersion));
+    final hasUpdate = isNewerVersion(version, currentVersion);
+    final mandatory = AppConfig.forceAllUpdates;
     if (hasUpdate &&
         (expectedSha256 == null || !_sha256Pattern.hasMatch(expectedSha256))) {
       throw const FormatException(
@@ -612,38 +453,35 @@ class UpdateService {
       );
     }
 
-    final releaseBody = _optionalString(release['body']) ?? '';
-    if (notes.isEmpty) {
-      notes = releaseBody
-          .split('\n')
-          .map((line) => line.replaceFirst(RegExp(r'^\s*[-*•]\s*'), '').trim())
-          .where((line) => line.isNotEmpty)
-          .toList();
-    }
+    final notes = releaseBody
+        .split('\n')
+        .map((line) => line.replaceFirst(RegExp(r'^\s*[-*•]\s*'), '').trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
     return AppUpdateInfo(
       tagName: tagName,
       version: version,
       title: title,
       releaseNotes: releaseBody,
       releaseNotesList: List.unmodifiable(notes),
-      description: description,
+      description: '',
       htmlUrl: releaseUri,
       downloadUrl: downloadUri,
       assetApiUrl: assetApiUrl,
-      assetName: matchedAsset == null
+      assetName: selectedAsset == null
           ? downloadUri.pathSegments.last
-          : _requiredString(matchedAsset, 'name', 'asset name'),
-      fileSizeBytes: _optionalInt(matchedAsset?['size']),
+          : _requiredString(selectedAsset, 'name', 'asset name'),
+      fileSizeBytes: _optionalInt(selectedAsset?['size']),
       publishedAt: DateTime.tryParse(
         _optionalString(release['published_at']) ?? '',
       ),
       currentVersion: currentVersion,
-      versionCode: versionCode,
+      versionCode: null,
       currentVersionCode: parsedVersionCode,
-      minimumSupportedVersion: minimumSupportedVersion,
-      forceUpdate: forceUpdate,
+      minimumSupportedVersion: null,
+      forceUpdate: mandatory,
       expectedSha256: expectedSha256?.toLowerCase(),
-      hasManifest: manifest != null,
+      hasManifest: false,
       hasUpdate: hasUpdate,
       isMandatory: mandatory,
     );
@@ -807,22 +645,19 @@ class UpdateService {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
-      if (map['selectionVersion'] != 3) return null;
+      if (map['selectionVersion'] != 4) return null;
       if (map['repository'] != AppConfig.repositorySlug) return null;
       final cachedAt = DateTime.tryParse(map['cachedAt']?.toString() ?? '');
       final release = map['release'];
-      final manifest = map['manifest'];
       final age = cachedAt == null ? null : DateTime.now().difference(cachedAt);
       if (age == null ||
           age.isNegative ||
           age > AppConfig.cacheDuration ||
-          release is! Map ||
-          (manifest != null && manifest is! Map)) {
+          release is! Map) {
         return null;
       }
       return _ReleasePayload(
         release: Map<String, dynamic>.from(release),
-        manifest: manifest == null ? null : Map<String, dynamic>.from(manifest),
       );
     } on FormatException {
       return null;
@@ -833,10 +668,9 @@ class UpdateService {
     cachedReleaseKey,
     jsonEncode({
       'cachedAt': DateTime.now().toIso8601String(),
-      'selectionVersion': 3,
+      'selectionVersion': 4,
       'repository': AppConfig.repositorySlug,
       'release': payload.release,
-      'manifest': payload.manifest,
     }),
   );
 
@@ -1041,10 +875,9 @@ Future<void> checkUpdate(
 enum _UpdatePlatform { android, other, web }
 
 class _ReleasePayload {
-  const _ReleasePayload({required this.release, required this.manifest});
+  const _ReleasePayload({required this.release});
 
   final Map<String, dynamic> release;
-  final Map<String, dynamic>? manifest;
 }
 
 enum InstallResult { started, permissionRequired }

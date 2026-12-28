@@ -8,7 +8,6 @@ import '../config/app_config.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import 'information_screen.dart';
-import 'update_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.strings});
@@ -132,21 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Card(
               child: Column(
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.system_update_alt_rounded),
-                    title: const Text('الإصدار الحالي'),
-                    subtitle: Text(_version),
-                    trailing: TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const UpdateScreen(),
-                        ),
-                      ),
-                      child: const Text('التفاصيل'),
-                    ),
-                  ),
                   if (!AppConfig.forceAllUpdates) ...[
-                    const Divider(height: 1, indent: 56),
                     ValueListenableBuilder<bool>(
                       valueListenable: UpdateService.autoCheckEnabledNotifier,
                       builder: (context, enabled, _) => SwitchListTile(
@@ -156,8 +141,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onChanged: UpdateService.instance.setAutoCheckEnabled,
                       ),
                     ),
+                    const Divider(height: 1, indent: 56),
                   ],
-                  const Divider(height: 1, indent: 56),
                   ListTile(
                     leading: const Icon(Icons.search_rounded),
                     title: const Text('فحص التحديثات الآن'),
