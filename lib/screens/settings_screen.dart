@@ -22,7 +22,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
-  String _version = '1.5.0';
+  String _version = '1.4.2';
   bool _activatingNotifications = false;
   bool _sendingTest = false;
 
