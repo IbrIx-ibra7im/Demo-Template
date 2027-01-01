@@ -4,7 +4,6 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -12,8 +11,10 @@ import '../app.dart';
 import '../config/app_config.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
+import '../services/web_speech_bridge.dart';
+import 'account_screen.dart';
+import 'bag_screen.dart';
 import 'notifications_screen.dart';
-import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.strings});
@@ -27,8 +28,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _downloadChannel = MethodChannel(AppConfig.downloadsMethodChannel);
 
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final WebViewController _controller;
+  late final WebSpeechBridge _speechBridge;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   Timer? _notificationsTimer;
   Timer? _splashTimeoutTimer;
@@ -41,16 +42,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _lastLoadError;
   String? _failedUrl;
   bool _canGoBack = false;
-  bool _isDrawerOpen = false;
   bool _siteRequested = false;
+  int _selectedTabIndex = 0;
   int _progress = 0;
-  String _appVersion = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _controller = WebViewController();
+    _speechBridge = WebSpeechBridge(_controller);
     unawaited(_initWebView());
     if (!kIsWeb) {
       // Never keep the user stuck on the splash overlay on slow third-party assets.
@@ -64,7 +65,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _isLoading = false;
     }
     _watchConnectivity();
-    _loadAppVersion();
     // Defer background update & notification requests so WebView loads first.
     _startupChecksTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unawaited(_runStartupUpdateCheck());
       }
       if (AppConfig.enableNotifications) {
+        unawaited(_handleNotificationIntent());
         unawaited(_checkNotifications());
       }
     });
@@ -88,10 +89,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!kIsWeb) {
         await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
         await _controller.setBackgroundColor(AppConfig.surfaceColor);
+        await _speechBridge.attach();
         await _controller.setNavigationDelegate(
           NavigationDelegate(
             onProgress: (progress) {
               if (!mounted) return;
+              if (progress >= 20 && progress <= 40) {
+                unawaited(_speechBridge.injectPolyfill());
+              }
               setState(() {
                 _progress = progress;
                 if (progress >= 65 && _showSplashOverlay) {
@@ -108,6 +113,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       url == _failedUrl)) {
                 return;
               }
+              unawaited(_speechBridge.injectPolyfill());
               setState(() {
                 _isLoading = true;
                 _hasLoadError = false;
@@ -122,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       url == _failedUrl)) {
                 return;
               }
+              unawaited(_speechBridge.injectPolyfill());
               _pageLoaded();
             },
             onWebResourceError: (error) {
@@ -220,11 +227,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        AppConfig.enableUpdates &&
-        AppConfig.forceAllUpdates) {
-      unawaited(_runStartupUpdateCheck(forceFresh: false));
+    if (state == AppLifecycleState.resumed && mounted) {
+      if (AppConfig.enableNotifications) {
+        unawaited(_syncNotificationsOnResume());
+      }
+      if (AppConfig.enableUpdates && AppConfig.forceAllUpdates) {
+        unawaited(_runStartupUpdateCheck(forceFresh: false));
+      }
+    }
+  }
+
+  Future<void> _syncNotificationsOnResume() async {
+    await NotificationService.instance.pullBackgroundShownIds();
+    await NotificationService.instance.refreshSystemStatus();
+    await _handleNotificationIntent();
+  }
+
+  Future<void> _handleNotificationIntent() async {
+    final shouldOpen =
+        await NotificationService.instance.consumeOpenNotificationsIntent();
+    if (shouldOpen && mounted) {
+      _openNotifications();
     }
   }
 
@@ -237,15 +260,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!forceFresh && !AppConfig.forceAllUpdates) return;
     await checkUpdate(context, bypassCache: forceFresh);
-  }
-
-  Future<void> _loadAppVersion() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      if (mounted) setState(() => _appVersion = info.version);
-    } catch (_) {
-      // Ignore version lookup failures in drawer footer.
-    }
   }
 
   Future<void> _checkNotifications() async {
@@ -275,6 +289,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
     );
+  }
+
+  void _selectTab(int index) {
+    if (index == _selectedTabIndex) {
+      if (index == 0 && (_isOffline || _hasLoadError || !_siteRequested)) {
+        unawaited(_retry());
+      }
+      return;
+    }
+    if (index != 0) {
+      unawaited(_speechBridge.stop());
+    }
+    setState(() => _selectedTabIndex = index);
   }
 
   Future<void> _watchConnectivity() async {
@@ -457,6 +484,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _speechBridge.dispose();
     _notificationsTimer?.cancel();
     _splashTimeoutTimer?.cancel();
     _startupChecksTimer?.cancel();
@@ -467,233 +495,109 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
+    final onHomeTab = _selectedTabIndex == 0;
+    final onBagTab = _selectedTabIndex == 1;
     return PopScope(
-      canPop: !_isDrawerOpen && !_canGoBack,
+      canPop: onHomeTab && !_canGoBack,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_isDrawerOpen) {
-          _scaffoldKey.currentState?.closeDrawer();
+        if (!onHomeTab) {
+          setState(() => _selectedTabIndex = 0);
           return;
         }
         if (_canGoBack) _goBack();
       },
       child: Scaffold(
-        key: _scaffoldKey,
-        onDrawerChanged: (isOpen) {
-          if (mounted && _isDrawerOpen != isOpen) {
-            setState(() => _isDrawerOpen = isOpen);
-          }
-        },
-        // In Arabic (RTL), `drawer` opens from the right side.
-        drawer: _buildDrawer(strings),
-        appBar: AppBar(
-          leadingWidth: 68,
-          leading: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 12),
-            child: Center(
-              child: Builder(
-                builder: (scaffoldContext) => _NavIconButton(
-                  tooltip: strings.menu,
-                  icon: Icons.menu_rounded,
-                  onPressed: () {
-                    final scaffold =
-                        _scaffoldKey.currentState ??
-                        Scaffold.maybeOf(scaffoldContext);
-                    if (scaffold == null) return;
-                    if (scaffold.isDrawerOpen) {
-                      scaffold.closeDrawer();
-                    } else {
-                      scaffold.openDrawer();
-                    }
-                  },
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            if (AppConfig.enableNotifications)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 12),
-                child: Center(
-                  child: ValueListenableBuilder<int>(
-                    valueListenable:
-                        NotificationService.instance.unreadCountNotifier,
-                    builder: (context, unread, _) => _NavIconButton(
-                      tooltip: strings.notifications,
-                      icon: unread > 0
-                          ? Icons.notifications_active_outlined
-                          : Icons.notifications_outlined,
-                      badgeCount: unread,
-                      onPressed: _openNotifications,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (!kIsWeb && _isLoading && !_isOffline)
-              LinearProgressIndicator(
-                value: _progress > 0 && _progress < 100
-                    ? _progress / 100
-                    : null,
-                minHeight: 2,
-              )
-            else
-              const SizedBox(height: 2),
-            Expanded(
-              child: Stack(
-                children: [
-                  WebViewWidget(controller: _controller),
-                  if (!kIsWeb && _showSplashOverlay && !_isOffline)
-                    _SplashOverlay(strings: strings, progress: _progress),
-                  if (_isOffline || _hasLoadError)
-                    _ConnectionPanel(
-                      strings: strings,
-                      errorDetail: _lastLoadError,
-                      onRetry: _retry,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDrawer(AppStrings strings) {
-    return Drawer(
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [
-                  AppConfig.primaryColor,
-                  AppConfig.headerGradientMidColor,
-                  AppConfig.secondaryColor,
-                ],
-              ),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: IconButton(
-                        tooltip: 'إغلاق القائمة',
-                        onPressed: () =>
-                            _scaffoldKey.currentState?.closeDrawer(),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: .16),
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x28000000),
-                            blurRadius: 14,
-                            offset: Offset(0, 6),
+        appBar: onBagTab
+            ? null
+            : AppBar(
+                automaticallyImplyLeading: false,
+                title: onHomeTab ? null : Text(strings.myAccount),
+                actions: [
+                  if (AppConfig.enableNotifications)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 12),
+                      child: Center(
+                        child: ValueListenableBuilder<int>(
+                          valueListenable:
+                              NotificationService.instance.unreadCountNotifier,
+                          builder: (context, unread, _) => _NavIconButton(
+                            tooltip: strings.notifications,
+                            icon: unread > 0
+                                ? Icons.notifications_active_outlined
+                                : Icons.notifications_outlined,
+                            badgeCount: unread,
+                            onPressed: _openNotifications,
                           ),
-                        ],
+                        ),
                       ),
-                      child: AppConfig.designerAvatarAsset.isNotEmpty
-                          ? Image.asset(
-                              AppConfig.designerAvatarAsset,
-                              height: 64,
-                              fit: BoxFit.contain,
-                            )
-                          : const Icon(
-                              Icons.apps_rounded,
-                              size: 48,
-                              color: AppConfig.primaryColor,
-                            ),
                     ),
-                  ],
-                ),
+                ],
               ),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+        body: IndexedStack(
+          index: _selectedTabIndex,
+          children: [
+            Column(
               children: [
-                _DrawerMenuTile(
-                  icon: Icons.chat_rounded,
-                  iconColor: const Color(0xFF16A34A),
-                  iconBackground: const Color(0xFFF0FDF4),
-                  iconBorderColor: const Color(0xFFBBF7D0),
-                  title: 'واتساب',
-                  subtitle: 'تواصل معنا مباشرة',
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    color: Color(0xFF94A3B8),
+                if (!kIsWeb && _isLoading && !_isOffline)
+                  LinearProgressIndicator(
+                    value: _progress > 0 && _progress < 100
+                        ? _progress / 100
+                        : null,
+                    minHeight: 2,
+                  )
+                else
+                  const SizedBox(height: 2),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      WebViewWidget(controller: _controller),
+                      if (!kIsWeb && _showSplashOverlay && !_isOffline)
+                        _SplashOverlay(strings: strings, progress: _progress),
+                      if (_isOffline || _hasLoadError)
+                        _ConnectionPanel(
+                          strings: strings,
+                          errorDetail: _lastLoadError,
+                          onRetry: _retry,
+                        ),
+                    ],
                   ),
-                  onTap: () {
-                    _scaffoldKey.currentState?.closeDrawer();
-                    unawaited(_openExternal(Uri.parse(AppConfig.whatsappUrl)));
-                  },
-                ),
-                const SizedBox(height: 8),
-                _DrawerMenuTile(
-                  icon: Icons.settings_outlined,
-                  title: strings.settings,
-                  subtitle: 'التحديثات وحول التطبيق',
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    color: Color(0xFF94A3B8),
-                  ),
-                  onTap: () {
-                    _scaffoldKey.currentState?.closeDrawer();
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SettingsScreen(strings: strings),
-                      ),
-                    );
-                  },
                 ),
               ],
             ),
-          ),
-          if (_appVersion.isNotEmpty) ...[
-            const Divider(),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                child: Center(
-                  child: Text(
-                    'الإصدار $_appVersion',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ),
-            ),
+            const BagScreen(),
+            AccountScreen(strings: strings),
           ],
-        ],
+        ),
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(
+              top: BorderSide(color: AppConfig.borderColor, width: 1),
+            ),
+          ),
+          child: NavigationBar(
+            selectedIndex: _selectedTabIndex,
+            onDestinationSelected: _selectTab,
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home_rounded),
+                label: strings.home,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.work_outline_rounded),
+                selectedIcon: const Icon(Icons.work_rounded),
+                label: strings.bag,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline_rounded),
+                selectedIcon: const Icon(Icons.person_rounded),
+                label: strings.myAccount,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -774,79 +678,6 @@ class _NavIconButton extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _DrawerMenuTile extends StatelessWidget {
-  const _DrawerMenuTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.trailing,
-    this.iconColor = AppConfig.secondaryDarkColor,
-    this.iconBackground = const Color(0xFFF0FDFA),
-    this.iconBorderColor = const Color(0xFFCCFBF1),
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final Widget? trailing;
-  final Color iconColor;
-  final Color iconBackground;
-  final Color iconBorderColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: iconBackground,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: iconBorderColor),
-                ),
-                child: Icon(
-                  icon,
-                  color: iconColor,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

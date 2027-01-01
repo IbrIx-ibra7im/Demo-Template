@@ -120,6 +120,8 @@ class NotificationService {
   static const _channel = MethodChannel(AppConfig.notificationsMethodChannel);
 
   static const enabledKey = 'github_notifications_enabled_v1';
+  static const backgroundEnabledKey = 'github_notifications_bg_enabled_v1';
+  static const showOnHomeScreenKey = 'github_notifications_home_screen_v1';
   static const readIdsKey = 'github_notifications_read_ids_v1';
   static const shownIdsKey = 'github_notifications_shown_ids_v1';
   static const deletedIdsKey = 'github_notifications_deleted_ids_v1';
@@ -133,6 +135,11 @@ class NotificationService {
   final ValueNotifier<Set<String>> readIdsNotifier = ValueNotifier(const {});
   final ValueNotifier<int> unreadCountNotifier = ValueNotifier(0);
   final ValueNotifier<bool> enabledNotifier = ValueNotifier(true);
+  final ValueNotifier<bool> backgroundEnabledNotifier = ValueNotifier(true);
+  final ValueNotifier<bool> showOnHomeScreenNotifier = ValueNotifier(true);
+  final ValueNotifier<bool> systemPermissionGrantedNotifier =
+      ValueNotifier(true);
+  final ValueNotifier<bool> backgroundScheduledNotifier = ValueNotifier(false);
   final ValueNotifier<DateTime?> lastCheckedAtNotifier = ValueNotifier(null);
 
   SharedPreferences? _preferences;
@@ -149,6 +156,10 @@ class NotificationService {
     if (_preferences != null) return;
     _preferences = await SharedPreferences.getInstance();
     enabledNotifier.value = _preferences!.getBool(enabledKey) ?? true;
+    backgroundEnabledNotifier.value =
+        _preferences!.getBool(backgroundEnabledKey) ?? true;
+    showOnHomeScreenNotifier.value =
+        _preferences!.getBool(showOnHomeScreenKey) ?? true;
     readIdsNotifier.value =
         (_preferences!.getStringList(readIdsKey) ?? const []).toSet();
     _shownIds = (_preferences!.getStringList(shownIdsKey) ?? const []).toSet();
@@ -177,6 +188,12 @@ class NotificationService {
       await _preferences!.remove(cachedItemsKey);
       await _preferences!.remove(cachedRepoKey);
     }
+
+    if (isAndroid) {
+      await pullBackgroundShownIds();
+      await syncBackgroundConfig();
+      await refreshSystemStatus();
+    }
   }
 
   Future<void> setEnabled(bool enabled) async {
@@ -186,13 +203,215 @@ class NotificationService {
     }
     enabledNotifier.value = enabled;
     await _preferences!.setBool(enabledKey, enabled);
+    if (isAndroid) {
+      await syncBackgroundConfig();
+      await refreshSystemStatus();
+    }
+  }
+
+  Future<void> setBackgroundEnabled(bool enabled) async {
+    await initializeInstance();
+    if (enabled) {
+      if (isAndroid) {
+        await requestPermission();
+      }
+      if (!enabledNotifier.value) {
+        enabledNotifier.value = true;
+        await _preferences!.setBool(enabledKey, true);
+      }
+    }
+    backgroundEnabledNotifier.value = enabled;
+    await _preferences!.setBool(backgroundEnabledKey, enabled);
+    if (isAndroid) {
+      await syncBackgroundConfig();
+      await refreshSystemStatus();
+    }
+  }
+
+  Future<void> setShowOnHomeScreen(bool enabled) async {
+    await initializeInstance();
+    if (enabled && isAndroid) {
+      await requestPermission();
+    }
+    showOnHomeScreenNotifier.value = enabled;
+    await _preferences!.setBool(showOnHomeScreenKey, enabled);
+    if (isAndroid) {
+      await syncBackgroundConfig();
+    }
+  }
+
+  /// Ensures background notifications and home/lock screen display are active.
+  /// Used automatically when the user enters the Settings screen.
+  Future<({bool permissionGranted, bool backgroundScheduled})>
+      activateBackgroundNotifications({
+    bool respectExistingDisabled = true,
+  }) async {
+    await initializeInstance();
+    if (!respectExistingDisabled) {
+      enabledNotifier.value = true;
+      backgroundEnabledNotifier.value = true;
+      showOnHomeScreenNotifier.value = true;
+      await _preferences!.setBool(enabledKey, true);
+      await _preferences!.setBool(backgroundEnabledKey, true);
+      await _preferences!.setBool(showOnHomeScreenKey, true);
+    }
+
+    if (!isAndroid) {
+      systemPermissionGrantedNotifier.value = true;
+      return (permissionGranted: true, backgroundScheduled: false);
+    }
+
+    final shouldActivate =
+        enabledNotifier.value && backgroundEnabledNotifier.value;
+    bool granted = await areSystemNotificationsEnabled();
+    if (shouldActivate && !granted) {
+      granted = await requestPermission();
+    }
+    final scheduled = await syncBackgroundConfig();
+    systemPermissionGrantedNotifier.value = granted;
+    backgroundScheduledNotifier.value = scheduled;
+    return (permissionGranted: granted, backgroundScheduled: scheduled);
+  }
+
+  Future<void> refreshSystemStatus() async {
+    if (!isAndroid) return;
+    final granted = await areSystemNotificationsEnabled();
+    systemPermissionGrantedNotifier.value = granted;
+    try {
+      final scheduled =
+          await _channel.invokeMethod<bool>('isBackgroundScheduled') ?? false;
+      backgroundScheduledNotifier.value = scheduled;
+    } on PlatformException {
+      backgroundScheduledNotifier.value = false;
+    } on MissingPluginException {
+      backgroundScheduledNotifier.value = false;
+    }
+  }
+
+  Future<bool> syncBackgroundConfig() async {
+    if (!isAndroid) return false;
+    final knownIds = {
+      ..._shownIds,
+      ...readIdsNotifier.value,
+      ..._deletedIds,
+    }.toList(growable: false);
+    try {
+      final scheduled = await _channel.invokeMethod<bool>(
+        'syncBackgroundConfig',
+        {
+          'url': AppConfig.notificationsUrl,
+          'fallbackUrl': AppConfig.notificationsFallbackApiUrl,
+          'userAgent': AppConfig.userAgent,
+          'enabled': enabledNotifier.value,
+          'backgroundEnabled': backgroundEnabledNotifier.value,
+          'showOnHomeScreen': showOnHomeScreenNotifier.value,
+          'repoSlug': AppConfig.repositorySlug,
+          'knownIds': knownIds,
+        },
+      );
+      backgroundScheduledNotifier.value = scheduled ?? false;
+      return scheduled ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> pullBackgroundShownIds() async {
+    if (!isAndroid || _preferences == null) return;
+    try {
+      final ids =
+          await _channel.invokeListMethod<String>('getBackgroundShownIds');
+      if (ids != null && ids.isNotEmpty) {
+        final merged = {..._shownIds, ...ids};
+        if (merged.length != _shownIds.length) {
+          _shownIds = merged;
+          await _preferences!.setStringList(shownIdsKey, _shownIds.toList());
+        }
+      }
+      final lastBgMillis =
+          await _channel.invokeMethod<int>('getLastBackgroundCheck');
+      if (lastBgMillis != null && lastBgMillis > 0) {
+        final bgDate = DateTime.fromMillisecondsSinceEpoch(lastBgMillis);
+        final current = lastCheckedAtNotifier.value;
+        if (current == null || bgDate.isAfter(current)) {
+          lastCheckedAtNotifier.value = bgDate;
+        }
+      }
+    } on PlatformException {
+      // Ignore native pull failures.
+    } on MissingPluginException {
+      // Ignore on unsupported platforms.
+    }
+  }
+
+  Future<void> openNotificationSettings() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('openNotificationSettings');
+    } on PlatformException {
+      // Ignore.
+    } on MissingPluginException {
+      // Ignore.
+    }
+  }
+
+  Future<void> openBatterySettings() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('openBatterySettings');
+    } on PlatformException {
+      // Ignore.
+    } on MissingPluginException {
+      // Ignore.
+    }
+  }
+
+  Future<bool> consumeOpenNotificationsIntent() async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel
+              .invokeMethod<bool>('consumeOpenNotificationsIntent') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> showTestNotification() async {
+    await initializeInstance();
+    if (!isAndroid) return false;
+    final granted = await requestPermission();
+    systemPermissionGrantedNotifier.value = granted;
+    if (!granted) return false;
+    try {
+      return await _channel.invokeMethod<bool>('show', {
+            'id': 900001,
+            'title': 'إشعارات ${AppConfig.appName} مفعّلة',
+            'body':
+                'ستصلك الإشعارات الجديدة في الخلفية وتظهر مباشرة على الشاشة الرئيسية.',
+            'showOnHomeScreen': true,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   Future<bool> requestPermission() async {
     if (!isAndroid) return true;
     try {
-      return await _channel.invokeMethod<bool>('requestPermission') ?? false;
+      final granted =
+          await _channel.invokeMethod<bool>('requestPermission') ?? false;
+      systemPermissionGrantedNotifier.value = granted;
+      return granted;
     } on PlatformException {
+      systemPermissionGrantedNotifier.value = false;
       return false;
     } on MissingPluginException {
       return false;
@@ -220,6 +439,7 @@ class NotificationService {
     readIdsNotifier.value = next;
     await _preferences!.setStringList(readIdsKey, next.toList());
     _updateUnreadCount();
+    await syncBackgroundConfig();
   }
 
   Future<void> markAllAsRead() async {
@@ -231,6 +451,7 @@ class NotificationService {
     readIdsNotifier.value = next;
     await _preferences!.setStringList(readIdsKey, next.toList());
     _updateUnreadCount();
+    await syncBackgroundConfig();
   }
 
   Future<void> deleteNotification(String id) async {
@@ -247,6 +468,7 @@ class NotificationService {
       jsonEncode(remaining.map((item) => item.toJson()).toList()),
     );
     _updateUnreadCount();
+    await syncBackgroundConfig();
   }
 
   Future<void> deleteAllNotifications() async {
@@ -258,6 +480,7 @@ class NotificationService {
     notificationsNotifier.value = const [];
     await _preferences!.setString(cachedItemsKey, jsonEncode(const []));
     _updateUnreadCount();
+    await syncBackgroundConfig();
   }
 
   /// Fetches notifications from GitHub and returns newly arrived unread items.
@@ -324,6 +547,7 @@ class NotificationService {
         ...newlyArrived.map((item) => item.id),
       };
       await _preferences!.setStringList(shownIdsKey, _shownIds.toList());
+      await syncBackgroundConfig();
 
       if (showSystemAlert && enabledNotifier.value && isAndroid) {
         final systemEnabled = await areSystemNotificationsEnabled();
@@ -400,6 +624,7 @@ class NotificationService {
         'id': notification.id.hashCode & 0x7fffffff,
         'title': notification.title,
         'body': notification.body,
+        'showOnHomeScreen': showOnHomeScreenNotifier.value,
       });
     } on PlatformException {
       // Ignore native notification failures; in-app inbox still has the item.

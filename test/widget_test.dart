@@ -1,14 +1,24 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ibrix/app.dart';
 import 'package:ibrix/config/app_config.dart';
+import 'package:ibrix/models/bag_document.dart';
+import 'package:ibrix/screens/account_screen.dart';
+import 'package:ibrix/screens/bag_screen.dart';
+import 'package:ibrix/screens/settings_screen.dart';
 import 'package:ibrix/services/notification_service.dart';
 import 'package:ibrix/services/update_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('Arabic labels are available', () {
     const strings = AppStrings();
     expect(strings.connectionTitle, 'تعذّر الاتصال بالإنترنت');
     expect(strings.notifications, 'الإشعارات');
+    expect(strings.bag, 'الحقيبة');
+    expect(strings.myAccount, 'حسابي');
+    expect(strings.settings, 'الإعدادات');
     expect(strings.appName, 'IBRIX');
   });
 
@@ -117,5 +127,156 @@ void main() {
       formatUpdateError(StateError('فشل مؤقت')).contains('StateError'),
       isFalse,
     );
+  });
+
+  testWidgets(
+      'AccountScreen shows settings and entering Settings activates background notifications',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel(AppConfig.notificationsMethodChannel),
+      (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          'areNotificationsEnabled' => false,
+          'requestPermission' => true,
+          'syncBackgroundConfig' => true,
+          'isBackgroundScheduled' => true,
+          'getBackgroundShownIds' => <String>[],
+          'getLastBackgroundCheck' => null,
+          _ => null,
+        };
+      },
+    );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel(AppConfig.notificationsMethodChannel),
+        null,
+      );
+    });
+
+    const strings = AppStrings();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: AccountScreen(strings: strings),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('حسابي'), findsOneWidget);
+    expect(find.text('الإعدادات'), findsOneWidget);
+    expect(find.text('الإشعارات'), findsNothing);
+    expect(find.text('الانتقال إلى الموقع'), findsNothing);
+    expect(find.text('التواصل والمشاركة'), findsNothing);
+    expect(find.text('معلومات'), findsNothing);
+    expect(find.text('واتساب'), findsNothing);
+    expect(find.textContaining('الإصدار'), findsNothing);
+
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('الإشعارات في خلفية الهاتف'), findsOneWidget);
+    expect(find.text('إظهار الإشعار في الشاشة الرئيسية'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('التواصل والمشاركة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('التواصل والمشاركة'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('واتساب'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('واتساب'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('معلومات'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('معلومات'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('الإصدار'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('الإصدار'), findsOneWidget);
+    expect(calls.any((c) => c.method == 'requestPermission'), isTrue);
+    final syncCall =
+        calls.lastWhere((c) => c.method == 'syncBackgroundConfig');
+    final syncArgs = Map<String, dynamic>.from(syncCall.arguments as Map);
+    expect(syncArgs['backgroundEnabled'], isTrue);
+    expect(syncArgs['showOnHomeScreen'], isTrue);
+  });
+
+  testWidgets('BagScreen renders all tools and translator controls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(body: BagScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('بحث في المستندات...'), findsOneWidget);
+    expect(find.text('مسح ضوئي'), findsOneWidget);
+    expect(find.text('مسح متعدد'), findsOneWidget);
+    expect(find.text('بطاقة ID'), findsOneWidget);
+    expect(find.text('توقيع وطمس'), findsOneWidget);
+    expect(find.text('أدوات PDF'), findsOneWidget);
+    expect(find.text('استيراد صور'), findsOneWidget);
+    expect(find.text('استيراد ملفات'), findsOneWidget);
+    expect(find.text('استخراج النص'), findsOneWidget);
+    expect(find.text('المترجم الفوري (إنجليزي ⇄ عربي)'), findsOneWidget);
+    expect(find.text('تصوير وترجمة'), findsOneWidget);
+    expect(find.text('ترجمة صورة'), findsOneWidget);
+    expect(find.text('ترجمة نص'), findsOneWidget);
+    expect(find.text('الأخيرة'), findsOneWidget);
+    expect(find.text('عرض الكل'), findsOneWidget);
+  });
+
+  test('BagDocument serializes and matches search queries', () {
+    final doc = BagDocument(
+      id: '1',
+      title: 'عقد إيجار شقة',
+      type: BagDocumentType.pdf,
+      filePath: '/tmp/contract.pdf',
+      createdAt: DateTime(2027, 1, 1),
+      pageCount: 3,
+      sizeBytes: 2048,
+      textContent: 'اتفاقية إيجار',
+      mimeExtension: 'pdf',
+    );
+    final restored = BagDocument.fromJson(doc.toJson());
+    expect(restored, isNotNull);
+    expect(restored!.title, 'عقد إيجار شقة');
+    expect(restored.formattedSize, '2.0 ك.ب');
+    expect(restored.isPdf, isTrue);
+    expect(restored.matchesQuery('إيجار'), isTrue);
+    expect(restored.matchesQuery('pdf'), isTrue);
+    expect(restored.matchesQuery('غير موجود'), isFalse);
   });
 }

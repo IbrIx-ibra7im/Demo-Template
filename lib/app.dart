@@ -192,6 +192,29 @@ ThemeData _buildTheme() {
       thickness: 1,
       space: 1,
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: const Color(0xFFCCFBF1),
+      height: 68,
+      elevation: 0,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontFamily: font,
+          fontSize: 12.5,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          color: selected ? AppConfig.secondaryDarkColor : const Color(0xFF64748B),
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          size: 24,
+          color: selected ? AppConfig.secondaryDarkColor : const Color(0xFF64748B),
+        );
+      }),
+    ),
   );
 }
 
@@ -201,6 +224,8 @@ class AppStrings {
   String get appName => AppConfig.appName;
   String get appTagline => AppConfig.appTagline;
   String get home => 'الرئيسية';
+  String get bag => 'الحقيبة';
+  String get myAccount => 'حسابي';
   String get settings => 'الإعدادات';
   String get notifications => 'الإشعارات';
   String get back => 'رجوع';

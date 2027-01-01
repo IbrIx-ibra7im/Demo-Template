@@ -157,6 +157,7 @@ class AppConfig {
   static const String updateMethodChannel = 'com.ibrix.app/update';
   static const String notificationsMethodChannel =
       'com.ibrix.app/notifications';
+  static const String ttsMethodChannel = 'com.ibrix.app/tts';
 
   // ===========================================================================
   // 7) روابط مشتقّة تلقائياً (لا حاجة لتعديلها)

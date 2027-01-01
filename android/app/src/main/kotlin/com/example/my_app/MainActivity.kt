@@ -2,16 +2,13 @@ package com.ibrix.app
 
 import android.Manifest
 import android.app.DownloadManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.webkit.CookieManager
@@ -27,12 +24,30 @@ class MainActivity : FlutterActivity() {
     private val downloadChannel = "ibrix/downloads"
     private val updateChannel = "com.ibrix.app/update"
     private val notificationsChannel = "com.ibrix.app/notifications"
-    private val notificationChannelId = "ibrix_github_notifications"
+    private val ttsChannelName = "com.ibrix.app/tts"
     private val permissionRequestCode = 741
     private val notificationPermissionRequestCode = 742
     private var pendingDownload: Pair<String, String>? = null
     private var pendingResult: MethodChannel.Result? = null
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var pendingOpenNotifications = false
+    private var webTtsHelper: WebTtsHelper? = null
+    private var ttsChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_NOTIFICATIONS, false) == true) {
+            pendingOpenNotifications = true
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_NOTIFICATIONS, false)) {
+            pendingOpenNotifications = true
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -98,20 +113,107 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestPermission" -> requestNotificationPermission(result)
-                    "areNotificationsEnabled" -> result.success(areNotificationsAllowed())
+                    "areNotificationsEnabled" ->
+                        result.success(NotificationHelper.areNotificationsAllowed(this))
+                    "openNotificationSettings" -> {
+                        openNotificationSettings()
+                        result.success(null)
+                    }
+                    "openBatterySettings" -> {
+                        openBatteryOptimizationSettings()
+                        result.success(null)
+                    }
+                    "syncBackgroundConfig" -> {
+                        val scheduled = NotificationHelper.syncConfig(
+                            context = this,
+                            url = call.argument<String>("url"),
+                            fallbackUrl = call.argument<String>("fallbackUrl"),
+                            userAgent = call.argument<String>("userAgent"),
+                            enabled = call.argument<Boolean>("enabled") ?: true,
+                            backgroundEnabled = call.argument<Boolean>("backgroundEnabled") ?: true,
+                            showOnHomeScreen = call.argument<Boolean>("showOnHomeScreen") ?: true,
+                            repoSlug = call.argument<String>("repoSlug"),
+                            knownIds = call.argument<List<String>>("knownIds")
+                        )
+                        result.success(scheduled)
+                    }
+                    "isBackgroundScheduled" ->
+                        result.success(NotificationHelper.isJobScheduled(this))
+                    "getBackgroundShownIds" ->
+                        result.success(NotificationHelper.getBackgroundShownIds(this))
+                    "getLastBackgroundCheck" -> {
+                        val millis = NotificationHelper.getLastBackgroundCheck(this)
+                        result.success(if (millis > 0L) millis else null)
+                    }
+                    "consumeOpenNotificationsIntent" -> {
+                        val shouldOpen = pendingOpenNotifications
+                        pendingOpenNotifications = false
+                        result.success(shouldOpen)
+                    }
                     "show" -> {
-                        val id = call.argument<Int>("id") ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+                        val id = call.argument<Int>("id")
+                            ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
                         val title = call.argument<String>("title")
                         val body = call.argument<String>("body")
+                        val showOnHomeScreen = call.argument<Boolean>("showOnHomeScreen")
                         if (title.isNullOrBlank() || body.isNullOrBlank()) {
                             result.error("invalid_notification", "Title and body are required.", null)
                         } else {
-                            showSystemNotification(id, title, body, result)
+                            try {
+                                val shown = NotificationHelper.showNotification(
+                                    this,
+                                    id,
+                                    title,
+                                    body,
+                                    showOnHomeScreen
+                                )
+                                result.success(shown)
+                            } catch (error: Exception) {
+                                result.error("notification_failed", error.localizedMessage, null)
+                            }
                         }
                     }
                     else -> result.notImplemented()
                 }
             }
+        val createdTtsChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ttsChannelName)
+        ttsChannel = createdTtsChannel
+        webTtsHelper = WebTtsHelper(this) { utteranceId, event ->
+            createdTtsChannel.invokeMethod(
+                "onTtsEvent",
+                mapOf("id" to utteranceId, "event" to event)
+            )
+        }
+        createdTtsChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "speak" -> {
+                    val id = call.argument<String>("id") ?: System.currentTimeMillis().toString()
+                    val text = call.argument<String>("text") ?: ""
+                    val lang = call.argument<String>("lang") ?: ""
+                    val rate = call.argument<Number>("rate")?.toFloat() ?: 1.0f
+                    val pitch = call.argument<Number>("pitch")?.toFloat() ?: 1.0f
+                    val volume = call.argument<Number>("volume")?.toFloat() ?: 1.0f
+                    val ok = webTtsHelper?.speak(id, text, lang, rate, pitch, volume) ?: false
+                    result.success(ok)
+                }
+                "stop" -> {
+                    webTtsHelper?.stop()
+                    result.success(null)
+                }
+                "getVoices" -> {
+                    result.success(webTtsHelper?.getVoices() ?: emptyList<Map<String, Any>>())
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        webTtsHelper?.dispose()
+        webTtsHelper = null
+        ttsChannel = null
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(
@@ -263,20 +365,12 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun areNotificationsAllowed(): Boolean {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (!manager.areNotificationsEnabled()) return false
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    }
-
     private fun requestNotificationPermission(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            result.success(areNotificationsAllowed())
+            result.success(NotificationHelper.areNotificationsAllowed(this))
             return
         }
         pendingNotificationPermissionResult?.success(false)
@@ -287,59 +381,48 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    private fun ensureNotificationChannel(manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                notificationChannelId,
-                "إشعارات IBRIX",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "إشعارات وأخبار تطبيق IBRIX"
+    private fun openNotificationSettings() {
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
             }
-            manager.createNotificationChannel(channel)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(fallback)
+            } catch (_: Exception) {
+                // Ignore if settings activity cannot be opened on device.
+            }
         }
     }
 
-    private fun showSystemNotification(
-        id: Int,
-        title: String,
-        body: String,
-        result: MethodChannel.Result
-    ) {
+    private fun openBatteryOptimizationSettings() {
         try {
-            if (!areNotificationsAllowed()) {
-                result.success(false)
-                return
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            ensureNotificationChannel(manager)
-            val launchIntent = Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(fallback)
+            } catch (_: Exception) {
+                // Ignore if settings activity cannot be opened on device.
             }
-            val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-            val pendingIntent = PendingIntent.getActivity(this, id, launchIntent, pendingIntentFlags)
-            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(this, notificationChannelId)
-            } else {
-                @Suppress("DEPRECATION")
-                Notification.Builder(this)
-            }
-            val notification = builder
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(Notification.BigTextStyle().bigText(body))
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-                .build()
-            manager.notify(id, notification)
-            result.success(true)
-        } catch (error: Exception) {
-            result.error("notification_failed", error.localizedMessage, null)
         }
     }
 
