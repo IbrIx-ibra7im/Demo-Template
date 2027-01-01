@@ -114,6 +114,8 @@ jobs:
           fi
           flutter pub get
           flutter build apk --release \
+            --obfuscate \
+            --split-debug-info=build/debug-info \
             --build-name "${{ steps.release.outputs.version }}" \
             --build-number "${{ steps.release.outputs.version_code }}"
       - name: Generate update manifest
